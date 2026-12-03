@@ -401,7 +401,13 @@ class _MaVitrinePageState extends State<MaVitrinePage> {
       if (chemin == null || !mounted) return;
 
       setState(() => _enregistrement = true);
-      final String url = await _vitrine.televerserImage(chemin);
+      // 💾 Photo ≤ 100 Ko, ♻️ même fichier (logo / devanture) et
+      //  suppression de l'ancienne image du bucket.
+      final String url = await _vitrine.televerserImage(
+        chemin,
+        identifiant: logo ? 'logo' : 'devanture',
+        ancienneUrl: logo ? _logoUrl : _photoUrl,
+      );
       if (!mounted) return;
       setState(() {
         if (logo) {

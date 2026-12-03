@@ -20,9 +20,9 @@ import 'package:biashara_yangu/models/permission.dart';
 import 'package:biashara_yangu/models/statut_expiration.dart';
 import 'package:biashara_yangu/services/article_service.dart';
 import 'package:biashara_yangu/services/peremption_service.dart';
+import 'package:biashara_yangu/services/photos_maintenance_service.dart';
 import 'package:biashara_yangu/utils/devise_produit.dart';
 import 'package:biashara_yangu/utils/ecoute_contexte_entreprise.dart';
-import 'package:biashara_yangu/utils/format_utils.dart';
 import 'package:biashara_yangu/widgets/app_dropdown_field.dart';
 import 'package:biashara_yangu/widgets/code_barre_lecteur.dart';
 import 'package:biashara_yangu/widgets/permission_gate.dart';
@@ -84,6 +84,78 @@ class _ArticlesPageState extends State<ArticlesPage>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(texte), duration: const Duration(seconds: 3)),
     );
+  }
+
+  /// 💾 PLAN GRATUIT — optimise les photos DÉJÀ envoyées.
+  ///
+  /// Chaque photo est recompressée à 100 Ko maximum, réenregistrée sous un nom
+  /// stable (`article-<id>.jpg`) et l'ancien fichier est supprimé du bucket :
+  /// c'est de l'espace Supabase récupéré sans toucher aux articles.
+  Future<void> _optimiserPhotos() async {
+    final bool? confirme = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Optimiser les photos ?'),
+        content: const Text(
+          'Chaque photo est recompressée à 100 Ko maximum et enregistrée une '
+          'seule fois par article. Les anciennes images sont supprimées du '
+          'serveur : vous récupérez de l\'espace sans perdre vos articles.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Optimiser'),
+          ),
+        ],
+      ),
+    );
+    if (confirme != true || !mounted) return;
+
+    final ValueNotifier<String> progression =
+        ValueNotifier<String>('Lecture des photos…');
+
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Optimisation des photos'),
+        content: ValueListenableBuilder<String>(
+          valueListenable: progression,
+          builder: (BuildContext _, String valeur, Widget? __) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const LinearProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(valeur),
+            ],
+          ),
+        ),
+      ),
+    ));
+
+    try {
+      final RapportPhotos rapport = await PhotosMaintenanceService.instance
+          .optimiserPhotosArticles(avancement: (int fait, int total) {
+        progression.value = '$fait / $total photo(s)…';
+      });
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      _messageScan(rapport.resume);
+      await _charger();
+    } catch (e) {
+      debugPrint('ArticlesPage._optimiserPhotos : $e');
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        _messageScan('Optimisation impossible : vérifiez votre connexion.');
+      }
+    } finally {
+      progression.dispose();
+    }
   }
 
   /// 🧮 CORRECTIF 72 — lit le délai d'alerte de péremption de la boutique.
@@ -605,10 +677,39 @@ class _ArticlesPageState extends State<ArticlesPage>
             icon: const Icon(Icons.qr_code_scanner_rounded),
             tooltip: 'Rechercher par code-barres',
           ),
-          IconButton(
-            onPressed: () => _charger(),
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Actualiser',
+          PermissionGate(
+            page: PageAccess.articles,
+            action: ActionAccess.modifier,
+            child: PopupMenuButton<String>(
+              tooltip: 'Plus d\'actions',
+              onSelected: (String valeur) {
+                if (valeur == 'actualiser') {
+                  _charger();
+                } else if (valeur == 'photos') {
+                  _optimiserPhotos();
+                }
+              },
+              itemBuilder: (BuildContext ctx) =>
+                  const <PopupMenuEntry<String>>[
+                PopupMenuItem<String>(
+                  value: 'actualiser',
+                  child: ListTile(
+                    leading: Icon(Icons.refresh),
+                    title: Text('Actualiser'),
+                  ),
+                ),
+                // 💾 PLAN GRATUIT — recompresse les photos déjà en ligne
+                //  et libère l'espace du bucket Storage.
+                PopupMenuItem<String>(
+                  value: 'photos',
+                  child: ListTile(
+                    leading: Icon(Icons.photo_size_select_large_outlined),
+                    title: Text('Optimiser les photos'),
+                    subtitle: Text('≤ 100 Ko par photo, espace libéré'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

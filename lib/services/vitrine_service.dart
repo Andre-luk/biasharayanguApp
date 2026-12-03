@@ -21,6 +21,7 @@ import 'package:biashara_yangu/models/lien_attribution.dart';
 import 'package:biashara_yangu/models/localisation_boutique.dart';
 import 'package:biashara_yangu/models/publication_produit.dart';
 import 'package:biashara_yangu/models/visibilite_biashara.dart';
+import 'package:biashara_yangu/services/photo_service.dart';
 import 'package:biashara_yangu/services/supabase_service.dart';
 import 'package:biashara_yangu/utils/image_locale.dart';
 import 'package:biashara_yangu/utils/json_parsing.dart';
@@ -384,10 +385,20 @@ class VitrineService {
 
   /// Téléverse un logo ou une photo de devanture et renvoie son URL publique.
   ///
-  /// Le fichier est rangé sous `<utilisateur>/<horodatage>.<ext>` : les
-  /// policies du bucket « boutiques » n'autorisent l'écriture que dans ce
-  /// dossier (mêmes règles que le bucket « articles » du module 5).
-  Future<String> televerserImage(String cheminLocal) {
+  /// 💾 BUDGET 100 Ko — l'image est redimensionnée (900 px de grand côté) et
+  /// ré-encodée jusqu'à tenir dans 100 Ko ([PhotoService]) : le plan gratuit
+  /// ne doit pas être mangé par quelques photos de téléphone.
+  ///
+  /// ♻️ Nom STABLE quand [identifiant] est fourni (`logo`, `devanture`,
+  /// `publication-12`…) : le fichier est remplacé au lieu d'en créer un
+  /// nouveau à chaque modification. L'ancienne image ([ancienneUrl]) est
+  /// supprimée du bucket après succès.
+  Future<String> televerserImage(
+    String cheminLocal, {
+    String? identifiant,
+    String? ancienneUrl,
+    bool garderPng = true,
+  }) {
     return _executer(
       () async {
         final String? utilisateurId = _client.auth.currentUser?.id;
@@ -405,29 +416,75 @@ class VitrineService {
           );
         }
 
-        final String brut = cheminLocal.split('.').last.toLowerCase();
-        final String extension = cheminLocal.contains('.') &&
-                brut.length <= 5 &&
-                !brut.contains('/')
-            ? brut
-            : 'jpg';
+        // 💾 Compression AVANT l'envoi (isolate : l'écran ne gèle pas).
+        final PhotoOptimisee? optimisee = await PhotoService.instance
+            .optimiser(octets, garderPng: garderPng);
+        if (optimisee == null) {
+          throw const VitrineException(
+            "Cette image n'a pas pu être lue. Choisissez une autre photo "
+            '(JPEG ou PNG).',
+          );
+        }
 
-        final String chemin = '$utilisateurId/'
-            '${DateTime.now().millisecondsSinceEpoch}.$extension';
+        final String extension =
+            optimisee.octets.lengthInBytes > 8 &&
+                    optimisee.octets[0] == 0x89 &&
+                    optimisee.octets[1] == 0x50
+                ? 'png'
+                : 'jpg';
+
+        final String nom = _nomFichierImage(identifiant);
+        final String chemin = '$utilisateurId/$nom.$extension';
 
         await _client.storage.from(_bucketBoutiques).uploadBinary(
               chemin,
-              octets,
+              optimisee.octets,
               fileOptions: FileOptions(
                 contentType: 'image/$extension',
-                upsert: false,
+                upsert: true,
               ),
             );
 
-        return _client.storage.from(_bucketBoutiques).getPublicUrl(chemin);
+        final String url =
+            _client.storage.from(_bucketBoutiques).getPublicUrl(chemin);
+
+        if (ancienneUrl != null && ancienneUrl.isNotEmpty && ancienneUrl != url) {
+          await supprimerImage(ancienneUrl);
+        }
+
+        return url;
       },
       'le téléversement de l\'image',
     );
+  }
+
+  /// Supprime une image du bucket « boutiques » (best effort).
+  Future<void> supprimerImage(String url) async {
+    final String? chemin = cheminStorageDepuisUrl(url);
+    if (chemin == null) return;
+    try {
+      await _client.storage.from(_bucketBoutiques).remove(<String>[chemin]);
+    } catch (e) {
+      debugPrint('VitrineService.supprimerImage($chemin) : $e');
+    }
+  }
+
+  /// Extrait `<dossier>/<fichier>` d'une URL publique du bucket « boutiques ».
+  static String? cheminStorageDepuisUrl(String url) {
+    const String marqueur = '/object/public/$_bucketBoutiques/';
+    final int index = url.indexOf(marqueur);
+    if (index < 0) return null;
+    final String chemin = url.substring(index + marqueur.length);
+    return chemin.isEmpty ? null : chemin;
+  }
+
+  static String _nomFichierImage(String? identifiant) {
+    final String propre = (identifiant ?? '')
+        .replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-')
+        .replaceAll(RegExp(r'-+'), '-')
+        .trim();
+    if (propre.isNotEmpty) return propre;
+    return DateTime.now().millisecondsSinceEpoch.toString();
   }
 
   /// Date « AAAA-MM-JJ » attendue par les paramètres `date` de PostgreSQL.

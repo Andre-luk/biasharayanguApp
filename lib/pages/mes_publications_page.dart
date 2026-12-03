@@ -540,7 +540,12 @@ class _FeuilleReglageState extends State<_FeuilleReglage> {
       if (chemin == null || !mounted) return;
 
       setState(() => _envoiPhoto = true);
-      final String url = await VitrineService.instance.televerserImage(chemin);
+      // 💾 Photo ≤ 100 Ko ; ♻️ un seul fichier par publication.
+      final String url = await VitrineService.instance.televerserImage(
+        chemin,
+        identifiant: 'publication-${widget.article.produitId}',
+        ancienneUrl: _photo,
+      );
       if (!mounted) return;
       setState(() {
         _photo = url;

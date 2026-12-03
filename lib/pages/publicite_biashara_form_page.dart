@@ -163,7 +163,14 @@ class _PubliciteBiasharaFormPageState extends State<PubliciteBiasharaFormPage> {
       if (chemin == null || !mounted) return;
 
       setState(() => _envoiImage = true);
-      final String url = await _vitrine.televerserImage(chemin);
+      // 💾 Image ≤ 100 Ko ; ♻️ un seul fichier par publicité.
+      final String url = await _vitrine.televerserImage(
+        chemin,
+        identifiant: widget.publicite?.id != null
+            ? 'publicite-${widget.publicite!.id}'
+            : 'publicite',
+        ancienneUrl: _imageUrl,
+      );
       if (!mounted) return;
       setState(() {
         _imageUrl = url;

@@ -31,7 +31,6 @@ import 'package:biashara_yangu/services/mode_application_service.dart';
 import 'package:biashara_yangu/services/modules_service.dart';
 import 'package:biashara_yangu/services/peremption_service.dart';
 import 'package:biashara_yangu/ui/theme/app_theme.dart';
-import 'package:biashara_yangu/utils/format_utils.dart';
 import 'package:biashara_yangu/widgets/app_dropdown_field.dart';
 import 'package:biashara_yangu/widgets/code_barre_lecteur.dart';
 import 'package:biashara_yangu/widgets/permission_gate.dart';
@@ -876,9 +875,18 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
     FocusScope.of(context).unfocus();
 
     try {
+      final String? anciennePhoto = _photoUrl;
       String? photo = _photoSupprimee ? null : _photoUrl;
       if (_photoLocale != null) {
-        photo = await _service.televerserPhoto(_photoLocale!);
+        // 💾 BUDGET 100 Ko + ♻️ même fichier pour le même article.
+        //  L'ancienne image est supprimée du bucket APRÈS l'enregistrement
+        //  réussi : si l'écriture en base échoue, la photo affichée reste
+        //  disponible.
+        final int? idArticle = _estModification ? _article!.id : null;
+        photo = await _service.televerserPhoto(
+          _photoLocale!,
+          identifiant: idArticle == null ? null : 'article-$idArticle',
+        );
       }
 
       final String nom = _nomController.text.trim();
@@ -933,6 +941,9 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
           stockIllimite: _sansStock,
         );
         if (!mounted) return;
+        // 🗑️ L'ancienne photo n'a plus de raison d'occuper le bucket.
+        await _libererAnciennePhoto(anciennePhoto, photo);
+        if (!mounted) return;
         _afficherMessage('Modifications enregistrées.');
         context.pop(true);
       } else {
@@ -954,6 +965,8 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
           stockIllimite: _sansStock,
         );
         if (!mounted) return;
+        await _libererAnciennePhoto(anciennePhoto, photo);
+        if (!mounted) return;
         context.pop(true);
       }
     } on ArticleServiceException catch (e) {
@@ -966,6 +979,13 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
   // ---------------------------------------------------------------------------
   // UI
   // ---------------------------------------------------------------------------
+
+  /// 🗑️ Supprime du bucket l'image qui n'est plus utilisée (best effort).
+  Future<void> _libererAnciennePhoto(String? ancienne, String? nouvelle) async {
+    if (ancienne == null || ancienne.isEmpty) return;
+    if (ancienne == nouvelle) return;
+    await ArticleService.instance.supprimerPhoto(ancienne);
+  }
 
   void _afficherMessage(String message, {bool estErreur = false}) {
     if (!mounted) return;

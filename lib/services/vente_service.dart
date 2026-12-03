@@ -308,7 +308,9 @@ class VenteService {
         return locale;
       }
       throw const VenteServiceException(
-        'Connexion impossible : vérifiez votre réseau puis réessayez.',
+        'Vente non enregistrée : le réseau est injoignable et le stock de ce '
+        'téléphone ne permet pas de la passer hors ligne. Vérifiez le réseau '
+        'et le stock de chaque article, puis réessayez.',
         type: TypeErreurVente.reseau,
       );
     }
@@ -605,6 +607,10 @@ class VenteService {
 
       final List<LigneVenteEnregistree> enregistrees =
           <LigneVenteEnregistree>[];
+      // 🧾 CORRECTIF 181 — toutes les lignes du panier partent dans UNE seule
+      // transaction SQLite : un refus de stock sur la 2ᵉ ligne n'enregistre
+      // plus la 1ʳᵉ toute seule (vente partielle).
+      final List<Vente> aEnregistrer = <Vente>[];
       double total = 0;
 
       // 🛒 MODULE 25 — la réduction globale est répartie au prorata sur les
@@ -645,7 +651,7 @@ class VenteService {
         final double prixLigne =
             ReglesVenteFlexible.arrondi(ligne.total - part);
 
-        await DBHelper.instance.insertVenteWithStockUpdate(
+        aEnregistrer.add(
           Vente(
             produitId: localId,
             quantite: ligne.unitesBase,
@@ -655,6 +661,11 @@ class VenteService {
             ownerId: ownerId,
             sellerId: userId,
             clientId: clientLocal,
+            // 🧾 MODULE 28 — LE FORMAT PART AVEC LA VENTE. Sans lui, la
+            // synchronisation rejouait la farde au prix de l'unité × 12 et
+            // le stock était déduit en emballages au lieu d'unités de base.
+            conditionnementId: ligne.conditionnementId,
+            quantiteVendue: ligne.quantite,
           ),
         );
 
@@ -674,6 +685,9 @@ class VenteService {
       }
 
       if (enregistrees.isEmpty) return null;
+
+      // 🧾 CORRECTIF 181 — écriture ATOMIQUE de tout le panier.
+      await DBHelper.instance.insertMultipleVentesWithStockUpdate(aEnregistrer);
 
       final double recu = montantRecu ?? total;
       return VenteEnregistree(

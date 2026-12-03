@@ -24,6 +24,7 @@ import 'package:biashara_yangu/models/mouvement_article.dart';
 import 'package:biashara_yangu/models/statut_expiration.dart';
 import 'package:biashara_yangu/services/donnees_service.dart';
 import 'package:biashara_yangu/services/peremption_service.dart';
+import 'package:biashara_yangu/services/photo_service.dart';
 import 'package:biashara_yangu/services/scope_donnees.dart';
 import 'package:biashara_yangu/services/supabase_service.dart';
 import 'package:biashara_yangu/utils/json_parsing.dart';
@@ -950,9 +951,25 @@ class ArticleService {
 
   /// Téléverse une photo choisie sur l'appareil et renvoie son URL publique.
   ///
-  /// Le fichier est rangé sous `<utilisateur>/<horodatage>.<extension>`
-  /// (les policies du bucket n'autorisent l'écriture que dans ce dossier).
-  Future<String> televerserPhoto(String cheminLocal) {
+  /// 💾 BUDGET 100 Ko — la photo est d'abord passée par [PhotoService] :
+  /// redimensionnée (900 px de grand côté) puis ré-encodée en JPEG jusqu'à
+  /// tenir dans 100 Ko. Sans cela, une photo de téléphone (1,5 Mo) consommait
+  /// quatre fois plus de stockage que nécessaire sur le plan gratuit.
+  ///
+  /// ♻️ PAS DE DOUBLON — quand [identifiant] est fourni (par exemple
+  /// `article-42`), le fichier porte toujours le MÊME nom et est remplacé
+  /// (`upsert`). Avant, chaque modification créait
+  /// `<utilisateur>/<horodatage>.jpg` : les anciennes photos restaient dans
+  /// le bucket pour toujours.
+  ///
+  /// 🗑️ L'ancienne image ([ancienneUrl]) est supprimée du bucket après
+  /// succès : remplacer une photo ne double pas l'espace occupé.
+  Future<String> televerserPhoto(
+    String cheminLocal, {
+    String? identifiant,
+    String? ancienneUrl,
+    bool garderPng = false,
+  }) {
     return _executer(
       () async {
         final String? utilisateurId = _authId();
@@ -969,30 +986,101 @@ class ArticleService {
           );
         }
 
-        // 🌐 PHASE F (web) — l'extension vient du chemin quand il en a une
-        // (fichier natif) ; sinon « jpg » (blob navigateur).
-        final String brut = cheminLocal.split('.').last.toLowerCase();
-        final String extension =
-            cheminLocal.contains('.') && brut.length <= 5 && !brut.contains('/')
-                ? brut
-                : 'jpg';
-        final String chemin =
-            '$utilisateurId/${DateTime.now().millisecondsSinceEpoch}.$extension';
+        // 💾 Compression AVANT l'envoi (isolate : l'écran ne gèle pas).
+        final PhotoOptimisee? optimisee =
+            await PhotoService.instance.optimiser(octets, garderPng: garderPng);
+        if (optimisee == null) {
+          throw const ArticleServiceException(
+            "Cette image n'a pas pu être lue. Choisissez une autre photo "
+            '(JPEG ou PNG).',
+          );
+        }
+
+        final String extension = _extensionImage(optimisee.octets);
+        final String nom = _nomFichierPhoto(identifiant);
+        final String chemin = '$utilisateurId/$nom.$extension';
+
         await _client.storage.from(bucketPhotos).uploadBinary(
               chemin,
-              octets,
+              optimisee.octets,
               fileOptions: FileOptions(
                 contentType: 'image/$extension',
-                upsert: false,
+                // ♻️ Remplace l'ancienne photo du même article au lieu
+                // d'accumuler des fichiers orphelins.
+                upsert: true,
               ),
             );
 
-        return _client.storage.from(bucketPhotos).getPublicUrl(chemin);
+        final String url =
+            _client.storage.from(bucketPhotos).getPublicUrl(chemin);
+
+        // 🗑️ L'ancienne photo n'a plus de raison d'occuper le bucket.
+        if (ancienneUrl != null && ancienneUrl.isNotEmpty && ancienneUrl != url) {
+          await _supprimerObjet(ancienneUrl);
+        }
+
+        return url;
       },
       actionLibelle: 'le téléversement de la photo',
       messageEchec:
           "Impossible d'envoyer la photo. Vérifiez votre connexion internet puis réessayez.",
     );
+  }
+
+  /// Supprime une photo du bucket (retrait de photo, nettoyage).
+  ///
+  /// Best effort : une suppression impossible (déjà supprimée, droits) ne
+  /// doit jamais faire échouer l'enregistrement de l'article.
+  Future<void> supprimerPhoto(String url) async {
+    try {
+      await _supprimerObjet(url);
+    } catch (e) {
+      debugPrint('ArticleService.supprimerPhoto($url) : $e');
+    }
+  }
+
+  /// Supprime l'objet Storage correspondant à [url] (si c'est bien le nôtre).
+  Future<void> _supprimerObjet(String url) async {
+    final String? chemin = cheminStorageDepuisUrl(url);
+    if (chemin == null) return;
+    try {
+      await _client.storage.from(bucketPhotos).remove(<String>[chemin]);
+    } catch (e) {
+      debugPrint('ArticleService._supprimerObjet($chemin) : $e');
+    }
+  }
+
+  /// Extrait `<dossier>/<fichier>` d'une URL publique du bucket « articles ».
+  ///
+  /// Renvoie `null` si l'URL vient d'ailleurs (image externe, autre bucket) :
+  /// on ne supprime jamais un fichier qui n'est pas le nôtre.
+  static String? cheminStorageDepuisUrl(String url) {
+    const String marqueur = '/object/public/$bucketPhotos/';
+    final int index = url.indexOf(marqueur);
+    if (index < 0) return null;
+    final String chemin = url.substring(index + marqueur.length);
+    return chemin.isEmpty ? null : chemin;
+  }
+
+  /// Nom de fichier stable : `article-42`, ou un horodatage à la création.
+  static String _nomFichierPhoto(String? identifiant) {
+    final String propre = (identifiant ?? '')
+        .replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '-')
+        .replaceAll(RegExp(r'-+'), '-')
+        .trim();
+    if (propre.isNotEmpty) return propre;
+    return DateTime.now().millisecondsSinceEpoch.toString();
+  }
+
+  /// `png` ou `jpg` selon la signature réelle des octets produits.
+  static String _extensionImage(Uint8List octets) {
+    if (octets.lengthInBytes > 8 &&
+        octets[0] == 0x89 &&
+        octets[1] == 0x50 &&
+        octets[2] == 0x4E) {
+      return 'png';
+    }
+    return 'jpg';
   }
 
   // ---------------------------------------------------------------------------

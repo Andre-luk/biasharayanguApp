@@ -9,6 +9,12 @@ import 'package:permission_handler/permission_handler.dart';
 class ImageService {
   static final ImagePicker _picker = ImagePicker();
 
+  /// 💾 BUDGET 100 Ko — la photo est réduite DÉJÀ à la sélection (natif :
+  /// rapide, sans isolate) puis affinée par `PhotoService` au téléversement.
+  /// Sans ce plafond, une photo de téléphone de 4 000 px pesait 1,5 à 4 Mo.
+  static const double _coteMaxSelection = 1200;
+  static const int _qualiteSelection = 80;
+
   /// Demande les permissions (camera + storage/photos) et renvoie true si ok.
   static Future<bool> _ensurePermissions() async {
     // Demander CAMERA et stockage/PHOTOS
@@ -31,7 +37,12 @@ class ImageService {
       // permission non accordée
       return null;
     }
-    final XFile? file = await _picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+    final XFile? file = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: _coteMaxSelection,
+      maxHeight: _coteMaxSelection,
+      imageQuality: _qualiteSelection,
+    );
     if (file == null) return null;
     return file.path;
   }
@@ -42,7 +53,12 @@ class ImageService {
     if (!ok) {
       return null;
     }
-    final XFile? file = await _picker.pickImage(source: ImageSource.camera, imageQuality: 85);
+    final XFile? file = await _picker.pickImage(
+      source: ImageSource.camera,
+      maxWidth: _coteMaxSelection,
+      maxHeight: _coteMaxSelection,
+      imageQuality: _qualiteSelection,
+    );
     if (file == null) return null;
     return file.path;
   }

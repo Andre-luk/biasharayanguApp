@@ -16,7 +16,7 @@ import 'package:biashara_yangu/models/ligne_panier.dart';
 import 'package:biashara_yangu/models/permission.dart';
 import 'package:biashara_yangu/models/pesee.dart';
 import 'package:biashara_yangu/models/produit.dart';
-import 'package:biashara_yangu/models/vente.dart';
+import 'package:biashara_yangu/models/vente_enregistree.dart';
 import 'package:biashara_yangu/services/article_service.dart';
 import 'package:biashara_yangu/services/etablissement_service.dart';
 import 'package:biashara_yangu/services/facture_vente_service.dart';
@@ -24,7 +24,7 @@ import 'package:biashara_yangu/services/lecteur_code_barre_usb.dart';
 import 'package:biashara_yangu/services/panier_service.dart';
 import 'package:biashara_yangu/services/permission_service.dart';
 import 'package:biashara_yangu/services/scanner_service.dart';
-import 'package:biashara_yangu/services/sync_service.dart';
+import 'package:biashara_yangu/services/vente_service.dart';
 import 'package:biashara_yangu/services/abonnement_service.dart';
 import 'package:biashara_yangu/services/donnees_service.dart';
 import 'package:biashara_yangu/utils/session_manager.dart';
@@ -363,6 +363,33 @@ class _NewSalePageState extends State<NewSalePage> {
     _modifierQuantiteLigne(p, cible, qty);
   }
 
+  /// 🔳 Traduction des codes de paiement de cet écran vers ceux du serveur
+  /// (`especes` / `carte` / `mobile_money` / `credit`).
+  ///
+  /// Sans cette table, « cash » ou « m-pesa » arrivaient tels quels en base :
+  /// le rendu de monnaie et les rapports par mode de paiement étaient faux.
+  String _modePaiementServeur(String code) {
+    switch (code.trim().toLowerCase()) {
+      case 'cash':
+      case 'especes':
+      case 'espèces':
+        return 'especes';
+      case 'm-pesa':
+      case 'mpesa':
+      case 'mobile':
+      case 'mobile_money':
+        return 'mobile_money';
+      case 'credit':
+      case 'crédit':
+      case 'dette':
+        return 'credit';
+      case 'carte':
+        return 'carte';
+      default:
+        return 'especes';
+    }
+  }
+
   /// 🧾 MODULE 27 — change la quantité d'UNE ligne, en respectant son format.
   ///
   /// Le stock est toujours compté en UNITÉS DE BASE : 2 fardes de 12 = 24
@@ -413,25 +440,6 @@ class _NewSalePageState extends State<NewSalePage> {
     }
     _panier.definirQuantite(ligne.vendu, nouvelle);
     setState(() {});
-  }
-
-  /// 🔎 Retrouve l'article du TÉLÉPHONE correspondant à une ligne du panier.
-  ///
-  /// Une ligne connaît son numéro de base ; la copie locale, elle, a le sien.
-  /// On cherche d'abord par numéro local, puis — pour une ligne scannée — par
-  /// `supabase_id`. `null` = article absent de ce téléphone.
-  Produit? _produitLocal(LignePanier ligne) {
-    final int? idLocal = ligne.produitIdLocal;
-    if (idLocal != null) {
-      for (final Produit p in produits) {
-        if (p.id == idLocal) return p;
-      }
-    }
-    final String numeroServeur = ligne.produitId.toString();
-    for (final Produit p in produits) {
-      if (p.supabaseId == numeroServeur) return p;
-    }
-    return null;
   }
 
   /// ➕ AJOUTER AU PANIER — IMMÉDIAT, AVEC LE FORMAT.
@@ -839,197 +847,141 @@ class _NewSalePageState extends State<NewSalePage> {
       return;
     }
 
-    final ownerId = _effectiveOwnerId ?? _currentUserId;
-    if (ownerId == null) return;
+    if (_currentUserId == null) {
+      _showSnackBar('Session expirée : reconnectez-vous puis réessayez.',
+          isError: true);
+      return;
+    }
+
+    // 🔴 CORRECTIF 181 — UN SEUL APPEL POUR TOUT LE PANIER.
+    //
+    //  Avant, cet écran écrivait UNE ligne de vente locale PAR ARTICLE, puis
+    //  la synchronisation envoyait chaque ligne séparément
+    //  (`rpc_vente_valider` avec une seule ligne). Un panier de 3 articles
+    //  devenait donc 3 ventes distinctes — et si la 2ᵉ ligne était refusée
+    //  (stock, prix, réseau), seule la première restait enregistrée : « les
+    //  autres articles ne sont pas pris en compte, leurs quantités restent
+    //  intactes ».
+    //
+    //  Désormais tout le panier part dans UNE transaction serveur
+    //  (`rpc_vente_valider`), exactement comme l'écran Panier : toutes les
+    //  lignes ou aucune, un seul numéro `VTE-…`, un seul `vente_uuid`.
+    //  Hors ligne, le service écrit les lignes en local et les rejoue
+    //  ensemble dès le retour du réseau.
+    final bool credit = isModeDette;
+    final Client? client = selectedClient;
+    final String modeLibelle =
+        credit ? 'Crédit' : _libelleModePaiement(modePaiement);
+    final int? clientServeur = int.tryParse((client?.supabaseId ?? '').trim());
 
     setState(() => _loading = true);
 
     try {
-      final now = DateTime.now();
-      final String nowIso = now.toIso8601String();
-      final ventes = <Vente>[];
-      final double currentTotal = total;
 
-      // 🧾 MODULE 27 — on prépare les lignes de la FACTURE avant de vider le
-      // panier : c'est la même structure que la caisse classique.
-      final List<LigneFacture> lignesFacture = <LigneFacture>[];
+      // ✅ UN SEUL APPEL POUR TOUT LE PANIER (voir le commentaire ci-dessus).
+      final VenteEnregistree vente = await VenteService.instance.validerVente(
+        modePaiement: _modePaiementServeur(credit ? 'credit' : modePaiement),
+        // Le montant reçu n'est pas saisi ici : le serveur relit le prix du
+        // catalogue, un total local légèrement différent ne doit pas bloquer
+        // la vente.
+        montantRecu: null,
+        clientId: credit ? clientServeur : null,
+        referenceLocale: 'caisse-${DateTime.now().microsecondsSinceEpoch}',
+      );
 
-      // 🔳 MODULE 7 — lignes du panier partagé :
-      //   • `quantite` de la vente = unités de BASE retirées du stock
-      //     (une farde de 12 = 12 bouteilles) ;
-      //   • `prix` = TOTAL de la ligne (prix du conditionnement × quantité).
-      //
-      // 🔴 CORRECTIF 78 — ON ENREGISTRE AVEC LE NUMÉRO LOCAL.
-      //   `ligne.produitId` est le numéro de la BASE (503…) : la table locale
-      //   ne le connaît pas, d'où « Erreur lors de l'enregistrement de la
-      //   vente : Exception: Produit ID 503 introuvable ». Ici, tout est local :
-      //   on repasse par l'article du téléphone ([_produitLocal]).
-      for (final LignePanier ligne in _panier.lignes) {
-        final double totalAmount = ligne.total;
+      // 🧾 LA FACTURE EST CELLE DU SERVEUR (mêmes lignes, même numéro).
+      final List<LigneFacture> lignesFacture = vente.lignes
+          .map((LigneVenteEnregistree l) => LigneFacture(
+                designation: (l.conditionnement ?? '').trim().isEmpty
+                    ? l.nom
+                    : '${l.nom} (${l.conditionnement})',
+                quantite: l.quantiteVendue,
+                unite: l.unite,
+                prixUnitaire: l.prixUnitaire,
+                total: l.total,
+              ))
+          .toList(growable: false);
 
-        final Produit? local = _produitLocal(ligne);
-        if (local == null || local.id == null) {
-          if (mounted) {
-            setState(() => _loading = false);
-            _showSnackBar(
-              '« ${ligne.nom} » n\'est pas encore enregistré sur ce téléphone : '
-              'synchronisez puis réessayez.',
-              isError: true,
-            );
-          }
-          return;
-        }
-
-        ventes.add(
-          Vente(
-            produitId: local.id!,
-            quantite: ligne.unitesBase,
-            prix: totalAmount,
-            modePaiement: isModeDette ? 'dette' : modePaiement,
-            createdAt: nowIso,
-            ownerId: ownerId,
-            sellerId: _currentUserId,
-            clientId: selectedClient?.id,
-            // 🧾 MODULE 28 — LE FORMAT PART AVEC LA VENTE. Sans lui, la
-            // synchronisation rejouait la farde au prix de l'unité × 12.
-            conditionnementId: ligne.conditionnementId,
-            quantiteVendue: ligne.quantite,
-          ),
-        );
-
-        lignesFacture.add(
-          LigneFacture(
-            designation: ligne.libelle,
-            quantite: ligne.quantite,
-            unite: ligne.vendu.uniteVente,
-            prixUnitaire: ligne.prixUnitaireEffectif,
-            total: totalAmount,
-          ),
-        );
-
-        final int index =
-            produits.indexWhere((Produit pr) => pr.id == local.id);
-        if (index >= 0) produits[index].quantite -= ligne.unitesBase;
-      }
-
-      final invoiceId =
-      await DBHelper.instance.insertMultipleVentesWithStockUpdate(ventes);
+      final bool horsLigne = vente.numeroVente.startsWith('HORS-LIGNE-');
 
       // 🧾 CORRECTIF 133 — LA DETTE EST CRÉÉE PAR LE SERVEUR.
-      //
-      //  Avant, l'application créait une dette LOCALE (SQLite) à chaque vente
-      //  à crédit. Elle n'apparaissait nulle part : l'écran « Dettes clients »
-      //  lit le serveur (`rpc_dettes_liste`), qui ne recevait jamais de dette —
-      //  et la vente à crédit, elle, était comptée en caisse comme si l'argent
-      //  avait été encaissé.
-      //
-      //  Désormais le serveur crée la dette en même temps que la vente
-      //  (trigger `trg_caisse_vente_credit`) et n'encaisse RIEN : le client
-      //  apparaît dans « Dettes clients » avec le bouton « Encaisser », et le
-      //  règlement fait entrer l'argent dans la caisse.
+      //  `rpc_vente_valider` (mode `credit`) crée la dette en même temps que
+      //  la vente (trigger `trg_caisse_vente_credit`) et n'encaisse RIEN : le
+      //  client apparaît dans « Dettes clients » avec le bouton « Encaisser ».
 
-      // 🚀 CORRECTIF — « la vente de la caisse n'arrive pas au tableau de bord ».
-      //  Le tableau de bord lit le SERVEUR (`rpc_accueil_stats`) ; cette vente
-      //  est d'abord écrite en LOCAL. L'envoi était déclenché APRÈS la feuille
-      //  de facture : tant qu'elle restait ouverte (impression, WhatsApp), et
-      //  définitivement si l'application était fermée, le serveur ne recevait
-      //  jamais la vente — la facture existait, le tableau de bord non.
-      //  ⇒ On pousse MAINTENANT, la facture s'affiche pendant l'envoi.
-      _triggerImmediateSync();
+      // 🔔 CORRECTIF 78 — la vente est enregistrée : le tableau de bord et la
+      //  caisse se remettent à jour tout seuls (totaux, ventes du jour,
+      //  stock faible). Le service a déjà poussé la vente au serveur (ou dans
+      //  la file locale) et décrémenté le stock du téléphone.
+      DonneesService.instance.signale('vente-caisse');
 
       if (mounted) {
-        _panier.vider();
         setState(() {
           selectedClient = null;
           isModeDette = false;
           _loading = false;
         });
-
-        // 🧾 MODULE 27 — FACTURE PROFESSIONNELLE, PROPOSÉE (pas imposée).
-        //  ⛔ CORRECTIF 14/11/2026 : plus AUCUN téléchargement automatique.
-        //  L'ouverture automatique du PDF déclenchait sous Windows « ce
-        //  fichier ne contient pas l'application associée… ». On ouvre la
-        //  feuille d'actions : télécharger, envoyer sur WhatsApp, imprimer.
-        await EtablissementService.instance.charger();
-        if (mounted) {
-          final DonneesFacture facture = DonneesFacture(
-            // 🧾 MODULE 27 — même numérotation que la caisse en ligne
-            //  (`VTE-AAAAMMJJ-NNNN`), construite par le service de facture.
-            numero: FactureVenteService.numeroVente(
-              sequence: invoiceId,
-              date: now,
-            ),
-            date: now,
-            etablissement: EtablissementService.instance.courant,
-            lignes: lignesFacture,
-            total: currentTotal,
-            modePaiement: isModeDette
-                ? 'Crédit'
-                : _libelleModePaiement(modePaiement),
-            statut: isModeDette ? StatutFacture.credit : StatutFacture.payee,
-            clientNom: selectedClient?.nom,
-            clientTelephone: selectedClient?.telephone,
-            clientAdresse: selectedClient?.adresse,
-            montantPaye: isModeDette ? 0 : currentTotal,
-            solde: isModeDette ? currentTotal : 0,
-            venteId: invoiceId,
-            devise: EtablissementService.instance.courant.devise,
+        if (horsLigne) {
+          _showSnackBar(
+            'Vente enregistrée sur cet appareil (hors ligne) : elle partira '
+            'automatiquement au retour du réseau.',
           );
-
-          if (mounted) {
-            await afficherActionsFacture(context, facture);
-          }
         }
       }
 
-      // 🔔 CORRECTIF 78 — la vente est enregistrée : le tableau de bord se
-      // remet à jour tout seul (totaux, ventes du jour, stock faible).
-      // (Le signal définitif est émis par `_triggerImmediateSync` une fois
-      //  la vente réellement arrivée au serveur.)
-      DonneesService.instance.signale('vente-caisse');
+      // 🧾 MODULE 27 — FACTURE PROFESSIONNELLE, PROPOSÉE (pas imposée).
+      //  ⛔ CORRECTIF 14/11/2026 : plus AUCUN téléchargement automatique.
+      //  L'ouverture automatique du PDF déclenchait sous Windows « ce
+      //  fichier ne contient pas l'application associée… ». On ouvre la
+      //  feuille d'actions : télécharger, envoyer sur WhatsApp, imprimer.
+      await EtablissementService.instance.charger();
+      if (mounted) {
+        final DonneesFacture facture = DonneesFacture(
+          // 🧾 Le numéro vient du SERVEUR (`VTE-AAAAMMJJ-NNNN`) : la facture
+          //  porte exactement le numéro de la vente enregistrée.
+          numero: vente.numeroVente,
+          date: vente.date ?? DateTime.now(),
+          etablissement: EtablissementService.instance.courant,
+          lignes: lignesFacture,
+          total: vente.total,
+          modePaiement: modeLibelle,
+          statut: credit ? StatutFacture.credit : StatutFacture.payee,
+          clientNom: client?.nom,
+          clientTelephone: client?.telephone,
+          clientAdresse: client?.adresse,
+          // 🛒 MODULE 25 — négociation, réduction et cadeaux relus du serveur.
+          totalCatalogue: vente.totalInitial,
+          negociation: vente.montantNegociation,
+          remise: vente.remise,
+          valeurCadeaux: vente.valeurCadeaux,
+          cadeaux: vente.cadeaux
+              .map((CadeauVente c) => '${c.quantite} × ${c.nom}')
+              .toList(growable: false),
+          montantPaye: credit ? 0 : vente.total,
+          solde: credit ? vente.total : 0,
+          devise: EtablissementService.instance.courant.devise,
+        );
+
+        await afficherActionsFacture(context, facture);
+      }
+
+      // 📥 Le stock affiché à l'écran doit refléter la vente enregistrée.
+      if (mounted) {
+        await _reloadData(showLoading: false, syncBeforeLoad: false);
+      }
+    } on VenteServiceException catch (e) {
+      // Refus MÉTIER (stock, droits, abonnement) ou réseau : le panier est
+      // resté intact, le vendeur peut corriger et recommencer.
+      if (mounted) {
+        setState(() => _loading = false);
+        _showSnackBar(e.message, isError: true);
+      }
     } catch (e) {
       if (mounted) {
         setState(() => _loading = false);
         _showSnackBar("${T.saleError}: $e", isError: true);
       }
     }
-  }
-
-  void _triggerImmediateSync() {
-    SyncService.instance.syncAll().then((_) async {
-      debugPrint("🚀 Sync OK");
-
-      // ⚠️ DÉFAUT RÉEL CORRIGÉ — « la facture sort mais le tableau de bord ne
-      //    bouge pas ».
-      //    L'accueil lit ses chiffres sur le SERVEUR (`rpc_accueil_stats`) à
-      //    travers un cache de 10 minutes. Une vente passée par la caisse est
-      //    d'abord écrite en LOCAL puis envoyée ici : si l'écran relisait les
-      //    statistiques avant la fin de cet envoi, il mémorisait pour dix
-      //    minutes une réponse SANS la vente. C'est pour cela que la vente
-      //    « n'apparaissait » que lorsqu'elle était validée autrement (panier,
-      //    qui passe directement par le serveur).
-      //    ⇒ On prévient maintenant les écrans APRÈS la synchronisation :
-      //      `signale()` jette la réponse d'accueil périmée (DonneesService).
-      DonneesService.instance.signale('vente-caisse-synchronisee');
-
-      if (mounted) {
-        // Une vente peut légitimement rester en attente (produit pas encore
-        // envoyé, stock serveur, réseau). Mieux vaut le DIRE que laisser
-        // croire à une vente perdue.
-        final int attente = SyncService.instance.ventesEnAttente;
-        if (attente > 0) {
-          _showSnackBar(
-            'Vente enregistrée sur ce téléphone. Envoi en attente : '
-            '${SyncService.instance.dernierMotifVenteBloquee ?? 'réseau indisponible'}',
-          );
-        }
-      }
-
-      if (!mounted) return;
-      await _reloadData(showLoading: false, syncBeforeLoad: false);
-    }).catchError((e) {
-      debugPrint("⚠️ Sync Fail: $e");
-    });
   }
 
   /// 🔳 MODULE 7 — ouvre le scanner plein écran. Les articles scannés

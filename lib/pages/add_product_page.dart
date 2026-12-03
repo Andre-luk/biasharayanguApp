@@ -10,6 +10,7 @@ import 'package:biashara_yangu/db_helper.dart';
 import 'package:biashara_yangu/models/produit.dart';
 import 'package:biashara_yangu/models/approvisionnement.dart';
 import 'package:biashara_yangu/services/image_service.dart';
+import 'package:biashara_yangu/services/article_service.dart';
 import 'package:biashara_yangu/utils/session_manager.dart';
 import 'package:biashara_yangu/l10n/app_localizations.dart';
 // 🪙 MODULE 18 — devise de travail (suffixes des champs de prix).
@@ -378,6 +379,31 @@ class _AddProductPageState extends State<AddProductPage> {
         return;
       }
 
+      // 📷 PHOTO — le chemin du téléphone n'a aucun sens sur le serveur (et il
+      //  écrase l'URL Storage existante). On envoie donc une version
+      //  OPTIMISÉE (≤ 100 Ko, [PhotoService]) et on garde son URL publique.
+      //  Hors ligne, on conserve le chemin local : l'appareil l'affiche.
+      String? photo = _photoPath;
+      final String ancienneUrl = widget.produitToEdit?.photo ?? '';
+      if (photo != null && !photo.startsWith('http')) {
+        final String? ancienChemin = ancienneUrl.startsWith('http')
+            ? ArticleService.cheminStorageDepuisUrl(ancienneUrl)
+            : null;
+        try {
+          photo = await ArticleService.instance.televerserPhoto(
+            photo,
+            // ♻️ Même fichier qu'avant s'il existait déjà en ligne.
+            identifiant: ancienChemin != null
+                ? ancienChemin.split('/').last.split('.').first
+                : (_produitId == null ? null : 'produit-$_produitId'),
+            ancienneUrl: ancienChemin != null ? ancienneUrl : null,
+          );
+        } catch (e) {
+          debugPrint('AddProductPage : photo conservée en local ($e)');
+          photo = _photoPath;
+        }
+      }
+
       final produit = Produit(
         id: _produitId,
         supabaseId: widget.produitToEdit?.supabaseId,
@@ -390,7 +416,7 @@ class _AddProductPageState extends State<AddProductPage> {
         prixVente: prixVente,
         quantite: quantite,
         uniteMesure: _selectedUnit ?? T.unitUnity,
-        photo: _photoPath,
+        photo: photo,
         // 💵 MODULE 29 — devise du prix. `null` = celle de l'entreprise :
         //  l'article suit alors la devise de la boutique (comportement
         //  historique, aucun changement pour les articles existants).
