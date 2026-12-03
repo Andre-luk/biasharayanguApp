@@ -37,7 +37,8 @@ class PhotosMaintenanceException implements Exception {
   String toString() => message;
 }
 
-/// Ce que la maintenance a réellement fait (affiché à l'utilisateur).class RapportPhotos {
+/// Ce que la maintenance a réellement fait (affiché à l'utilisateur).
+class RapportPhotos {
   const RapportPhotos({
     required this.examinees,
     required this.optimisees,
