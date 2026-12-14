@@ -23,15 +23,36 @@ project_id = "pqzcliibocndiyqbyddr"
 verify_jwt = true
 
 # ---------------------------------------------------------------------------
-#  Passerelle de paiement SerdiPay (migration 79)
+#  Passerelle de paiement SerdiPay (migration 79 / correctifs 187-188)
 # ---------------------------------------------------------------------------
-#  ⚠️ `verify_jwt = false` est OBLIGATOIRE : le webhook SerdiPay arrive SANS
-#  jeton Supabase (c'est un serveur tiers). La fonction vérifie elle-même :
-#    • les routes /initier et /statut → JWT utilisateur (auth.getUser) ;
-#    • la route /webhook → signature HMAC (secret SERDIPAY_WEBHOOK_SECRET).
-#  Ne JAMAIS laisser cette fonction en verification JWT : SerdiPay recevrait
-#  401 et aucun paiement ne serait jamais confirmé.
+#  `serdipay` porte :
+#    • les routes privées /initier, /statut, /ping, /diag-* ;
+#    • l'ALIAS public /webhook (l'URL DÉJÀ déclarée chez SerdiPay), qui
+#      transmet la requête brute à `serdipay-webhook` sans rien créditer.
+#
+#  ⚠️ `verify_jwt = false` est donc nécessaire pour que l'alias reçoive les
+#     appels du fournisseur. Les routes privées se protègent elles-mêmes :
+#       • /initier et /statut → JWT utilisateur (auth.getUser) ;
+#       • /diag-* → secret x-relais-token (plus aucune valeur codée en dur).
+#     Aucun crédit n'est décidé par cette fonction.
+#
+#  ⚠️ NE PAS déplacer l'URL chez SerdiPay : l'alias existe précisément pour
+#     éviter de dépendre d'une modification côté fournisseur.
 [functions.serdipay]
+verify_jwt = false
+
+# ---------------------------------------------------------------------------
+#  Webhook SerdiPay (correctif 187) — traitement et vérification
+# ---------------------------------------------------------------------------
+#  `verify_jwt = false` est OBLIGATOIRE : SerdiPay est un serveur tiers, sans
+#  jeton Supabase. La fonction ne fait RIEN d'autre que :
+#    • capturer la notification si `SERDIPAY_WEBHOOK_MODE=capture` (diagnostic,
+#      aucun crédit) ;
+#    • sinon vérifier la signature configurée, OU interroger le statut chez
+#      SerdiPay ;
+#    • appeler `rpc_serdipay_confirmer` (service_role, idempotente).
+#  Sans l'une de ces deux vérifications, elle répond 503 et ne crédite rien.
+[functions.serdipay-webhook]
 verify_jwt = false
 
 # ---------------------------------------------------------------------------

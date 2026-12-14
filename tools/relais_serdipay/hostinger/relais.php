@@ -38,14 +38,32 @@ const HOTE_SERDIPAY_TEST = 'apis.serdipay.cloud';             // mise en scène
 // que ce relais soit utilisé comme proxy ouvert vers l'API SerdiPay. Il doit
 // être identique au secret Supabase `SERDIPAY_RELAIS_TOKEN`.
 //
-// ✅ ACTIF : la valeur ci-dessous a été générée le 29/10/2026
-//    (`openssl rand -hex 32`) et déclarée dans Supabase.
-//    Pour la désactiver (et revenir au 503), remettre JETON_RELAIS_EXEMPLE
-//    ci-dessous. En cas de fuite : régénérer la valeur, la remplacer ici,
-//    la remplacer dans Supabase, redéployer — aucune autre modification.
+// 🔐 AUCUN JETON EN CLAIR DANS CE FICHIER.
+//    Ordre de recherche :
+//      1. variable d'environnement `JETON_RELAIS` (si l'hébergeur la propose) ;
+//      2. fichier `jeton_relais.txt` placé AU-DESSUS de public_html
+//         (ex. /home/uXXX/domains/serdipay.mondomaine.cd/jeton_relais.txt).
+//    Le fichier doit contenir UNE seule ligne : le jeton, sans guillemets.
+//    Si rien n'est trouvé, le relais sortant répond 503 (jamais de valeur
+//    par défaut).
+//
+//    Génération : `openssl rand -hex 32`
 const JETON_RELAIS_EXEMPLE = 'CHANGEZ-CE-JETON-PAR-UNE-VALEUR-ALEATOIRE';
-const JETON_RELAIS =
-    '7ab3fb3dc4781754e5ec8a49a92de09dab1bd9d275ec5f9feb0f7483829cf57e';
+
+$jetonRelais = getenv('JETON_RELAIS');
+if ($jetonRelais === false || trim((string) $jetonRelais) === '') {
+    $fichierJeton = __DIR__ . '/../jeton_relais.txt';
+    $jetonRelais = is_readable($fichierJeton)
+        ? trim((string) file_get_contents($fichierJeton))
+        : '';
+}
+
+define(
+    'JETON_RELAIS',
+    trim((string) $jetonRelais) !== ''
+        ? trim((string) $jetonRelais)
+        : JETON_RELAIS_EXEMPLE
+);
 
 const DELAI_SECONDES  = 30;
 

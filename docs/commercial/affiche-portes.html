@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>BIASHARA YANGU — Affiche prospection portes</title>
+<style>
+  /* Affiche « petite » pensée pour être ENVOYÉE sur WhatsApp (1080 × 1350, 4:5)
+     avec le message de prospection. Même identité que l'affiche vitrine :
+     marine #1f3864 + orange #f08a4b, logo sur pastille blanche.
+     ⚠️ La page PDF garde EXACTEMENT ce format : sinon build_pdf.sh (qui imprime
+     tous les HTML en A4) rognerait l'affiche. */
+  @page { size: 1080px 1350px; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --marine: #1f3864;
+    --marine-profond: #0d1729;
+    --orange: #f08a4b;
+    --orange-clair: #ffb27a;
+    --blanc: #ffffff;
+  }
+  html, body { background: #0d1729; }
+  body {
+    font-family: 'Noto Sans', 'Liberation Sans', 'DejaVu Sans', Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+
+  .poster {
+    position: relative;
+    width: 1080px; height: 1350px;
+    padding: 56px 64px 42px;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    color: var(--blanc);
+    background:
+      radial-gradient(900px 620px at 92% -8%, rgba(240,138,75,.24) 0%, rgba(240,138,75,0) 62%),
+      radial-gradient(760px 560px at -12% 108%, rgba(88,128,206,.30) 0%, rgba(88,128,206,0) 65%),
+      linear-gradient(158deg, #0b1424 0%, #14213c 42%, #1f3864 100%);
+  }
+  /* Trame discrète + halo, pour un rendu « produit » et non « tract ». */
+  .poster::before {
+    content: ''; position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 54px 54px;
+    mask-image: radial-gradient(120% 90% at 50% 0%, #000 0%, transparent 78%);
+  }
+  .poster::after {
+    content: ''; position: absolute; right: -190px; bottom: -210px;
+    width: 620px; height: 620px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(240,138,75,.22) 0%, rgba(240,138,75,0) 68%);
+  }
+  .contenu { position: relative; z-index: 2; display: flex; flex-direction: column; height: 100%; }
+
+  /* ---------- En-tête ---------- */
+  .entete { display: flex; align-items: center; gap: 18px; }
+  .pastille-logo {
+    width: 78px; height: 78px; flex: 0 0 78px;
+    background: #fff; border-radius: 20px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 12px 30px rgba(0,0,0,.28);
+  }
+  .pastille-logo img { height: 56px; display: block; }
+  .marque strong {
+    display: block; font-size: 29px; font-weight: 800;
+    letter-spacing: -0.5px; line-height: 1.1;
+  }
+  .marque span {
+    display: block; margin-top: 5px; font-size: 14px; font-weight: 600;
+    letter-spacing: 2.4px; text-transform: uppercase; color: rgba(255,255,255,.62);
+  }
+  .etiquette {
+    margin-left: auto; flex: 0 0 auto;
+    display: flex; align-items: center; gap: 9px;
+    padding: 11px 18px; border-radius: 999px;
+    background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.16);
+    font-size: 15px; font-weight: 600; color: rgba(255,255,255,.86);
+  }
+  .point { width: 9px; height: 9px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 12px #4ade80; }
+
+  /* ---------- Accroche ---------- */
+  h1 {
+    margin-top: 46px;
+    font-size: 68px; font-weight: 900; line-height: 1.04;
+    letter-spacing: -2.6px;
+  }
+  h1 em { font-style: normal; color: var(--orange); }
+  .sous-titre {
+    margin-top: 22px; max-width: 900px;
+    font-size: 22px; line-height: 1.45; font-weight: 500;
+    color: rgba(255,255,255,.74);
+  }
+  .sous-titre strong { color: rgba(255,255,255,.95); font-weight: 700; }
+
+  /* ---------- Carte « Résumé du jour » ---------- */
+  .carte {
+    margin-top: 36px;
+    background: linear-gradient(180deg, rgba(255,255,255,.11) 0%, rgba(255,255,255,.055) 100%);
+    border: 1px solid rgba(255,255,255,.17);
+    border-radius: 28px;
+    padding: 26px 30px 24px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 26px 60px rgba(4,10,22,.45);
+  }
+  .carte-tete { display: flex; align-items: center; justify-content: space-between; }
+  .carte-tete h2 {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 17px; font-weight: 700; letter-spacing: .4px;
+    text-transform: uppercase; color: rgba(255,255,255,.66);
+  }
+  .carte-tete h2 svg { width: 20px; height: 20px; }
+  .date {
+    font-size: 14px; font-weight: 600; color: rgba(255,255,255,.55);
+    background: rgba(255,255,255,.07); border-radius: 999px; padding: 7px 14px;
+  }
+
+  .chiffres { display: flex; align-items: flex-end; gap: 44px; margin-top: 14px; }
+  .montant .libelle { font-size: 15px; font-weight: 600; color: rgba(255,255,255,.58); }
+  .montant .valeur {
+    font-size: 62px; font-weight: 900; letter-spacing: -2.4px; line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+  .montant .valeur small { font-size: 24px; font-weight: 700; letter-spacing: 0; color: rgba(255,255,255,.55); margin-left: 8px; }
+  .benefice .libelle { font-size: 15px; font-weight: 700; color: var(--orange-clair); }
+  .benefice .valeur {
+    font-size: 40px; font-weight: 900; letter-spacing: -1.4px; line-height: 1.1;
+    color: var(--orange); font-variant-numeric: tabular-nums;
+  }
+  .benefice .valeur small { font-size: 18px; font-weight: 700; letter-spacing: 0; color: rgba(240,138,75,.7); margin-left: 6px; }
+
+  .histogramme { margin-left: auto; display: flex; align-items: flex-end; gap: 9px; height: 76px; }
+  .histogramme i { display: block; width: 17px; border-radius: 6px 6px 3px 3px; background: rgba(255,255,255,.20); }
+  .histogramme i.jour { background: linear-gradient(180deg, var(--orange-clair), var(--orange)); }
+
+  .ligne-stats {
+    margin-top: 22px; padding-top: 20px;
+    border-top: 1px solid rgba(255,255,255,.13);
+    display: grid; grid-template-columns: repeat(3, 1fr);
+  }
+  .stat { display: flex; align-items: center; gap: 12px; }
+  .stat + .stat { border-left: 1px solid rgba(255,255,255,.13); padding-left: 26px; }
+  .stat svg { width: 26px; height: 26px; flex: 0 0 26px; }
+  .stat b { display: block; font-size: 21px; font-weight: 800; line-height: 1.15; }
+  .stat span { display: block; font-size: 14px; font-weight: 500; color: rgba(255,255,255,.58); margin-top: 2px; }
+  .stat.alerte b { color: #ffc59b; }
+
+  /* ---------- Atouts ---------- */
+  .atouts { margin-top: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .atout {
+    display: flex; gap: 14px; align-items: flex-start;
+    background: rgba(255,255,255,.055);
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 18px; padding: 16px 18px;
+  }
+  .puce-icone {
+    flex: 0 0 40px; width: 40px; height: 40px; border-radius: 12px;
+    background: rgba(240,138,75,.16);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .puce-icone svg { width: 22px; height: 22px; }
+  .atout b { display: block; font-size: 17px; font-weight: 800; letter-spacing: -.2px; }
+  .atout p { font-size: 14px; line-height: 1.4; color: rgba(255,255,255,.62); margin-top: 3px; }
+
+  /* ---------- Appel à l'action ---------- */
+  .cta {
+    margin-top: 26px;
+    display: flex; align-items: center; gap: 26px;
+    padding: 24px 28px;
+    border-radius: 26px;
+    background: linear-gradient(100deg, #f08a4b 0%, #f6a163 52%, #ffb27a 100%);
+    color: #241200;
+    box-shadow: 0 22px 46px rgba(240,138,75,.32);
+  }
+  .cta .texte { flex: 1 1 auto; }
+  .cta .sur {
+    display: inline-block; font-size: 13px; font-weight: 800;
+    letter-spacing: 1.6px; text-transform: uppercase;
+    background: rgba(36,18,0,.14); border-radius: 999px; padding: 6px 12px;
+  }
+  .cta .action { margin-top: 11px; font-size: 31px; font-weight: 900; letter-spacing: -.9px; line-height: 1.1; }
+  .cta .action span { text-decoration: underline; text-decoration-thickness: 4px; text-underline-offset: 6px; }
+  .cta .numero {
+    margin-top: 10px; font-size: 40px; font-weight: 900; letter-spacing: -1.2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .cta .qr {
+    flex: 0 0 auto; background: #fff; border-radius: 16px; padding: 10px;
+    box-shadow: 0 10px 26px rgba(60,25,0,.22);
+  }
+  .cta .qr img { display: block; width: 116px; height: 116px; }
+
+  /* ---------- Pied ---------- */
+  .pied {
+    margin-top: auto; padding-top: 18px;
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    font-size: 13.5px; font-weight: 500; color: rgba(255,255,255,.50);
+  }
+  .pied b { color: rgba(255,255,255,.78); font-weight: 700; }
+  .pied .sep { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.35); }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="contenu">
+
+    <header class="entete">
+      <div class="pastille-logo">
+        <img src="../../marketing/depliant/assets/logo-biashara.png" alt="Biashara Yangu">
+      </div>
+      <div class="marque">
+        <strong>Biashara&nbsp;Yangu</strong>
+        <span>Gestion de commerce</span>
+      </div>
+      <div class="etiquette"><span class="point"></span> Lubumbashi · RDC</div>
+    </header>
+
+    <h1>Ce soir, vous saurez<br>ce que vous avez<br><em>vraiment</em> gagné.</h1>
+
+    <p class="sous-titre">
+      Chaque vente scannée met à jour <strong>la caisse, le stock et le ticket</strong>.
+      À la fermeture, le bénéfice réel arrive sur votre téléphone.
+    </p>
+
+    <section class="carte">
+      <div class="carte-tete">
+        <h2>
+          <svg viewBox="0 0 24 24" fill="none" stroke="#f08a4b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>
+          Résumé du jour
+        </h2>
+        <span class="date">Fermeture · 20 h 42</span>
+      </div>
+
+      <div class="chiffres">
+        <div class="montant">
+          <div class="libelle">Recettes encaissées</div>
+          <div class="valeur">187 400<small>CDF</small></div>
+        </div>
+        <div class="benefice">
+          <div class="libelle">Bénéfice net</div>
+          <div class="valeur">41 250<small>CDF</small></div>
+        </div>
+        <div class="histogramme" aria-hidden="true">
+          <i style="height:34px"></i><i style="height:48px"></i><i style="height:41px"></i>
+          <i style="height:58px"></i><i style="height:52px"></i><i style="height:66px"></i>
+          <i class="jour" style="height:76px"></i>
+        </div>
+      </div>
+
+      <div class="ligne-stats">
+        <div class="stat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v4M18 2v4"/><rect x="3" y="6" width="18" height="16" rx="3"/><path d="M3 11h18M8 16h4"/></svg>
+          <div><b>34 ventes</b><span>enregistrées</span></div>
+        </div>
+        <div class="stat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg>
+          <div><b>3 crédits</b><span>à relancer</span></div>
+        </div>
+        <div class="stat alerte">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#ffc59b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3l9-16z"/><path d="M12 9v5M12 17h.01"/></svg>
+          <div><b>2 ruptures</b><span>de stock</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="atouts">
+      <div class="atout">
+        <div class="puce-icone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#f08a4b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a2 2 0 0 1 2-2h2M16 3h2a2 2 0 0 1 2 2v2M20 17v2a2 2 0 0 1-2 2h-2M8 21H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+        </div>
+        <div><b>Scan &amp; caisse</b><p>Le vendeur scanne : la vente, le stock et le ticket se mettent à jour seuls.</p></div>
+      </div>
+      <div class="atout">
+        <div class="puce-icone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#f08a4b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg>
+        </div>
+        <div><b>Boutique visible</b><p>Les clients du quartier trouvent vos produits — sans créer de compte.</p></div>
+      </div>
+      <div class="atout">
+        <div class="puce-icone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#f08a4b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 15v2"/></svg>
+        </div>
+        <div><b>Vous contrôlez</b><p>Prix modifié, vente annulée : chaque action est journalisée avec auteur et heure.</p></div>
+      </div>
+      <div class="atout">
+        <div class="puce-icone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#f08a4b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14 0"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M8.5 16.4a6 6 0 0 1 7 0"/><path d="M12 20h.01"/><path d="M2 2l20 20"/></svg>
+        </div>
+        <div><b>Sans internet</b><p>Le téléphone continue de vendre et synchronise au retour du réseau.</p></div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="texte">
+        <span class="sur">Rendez-vous de 15 minutes · sans engagement</span>
+        <div class="action">Parlons de votre commerce</div>
+        <div class="numero">+243 974 084 668</div>
+      </div>
+      <div class="qr">
+        <img src="../../marketing/depliant/assets/qr-whatsapp.png" alt="QR WhatsApp">
+      </div>
+    </section>
+
+    <footer class="pied">
+      <div><b>Application congolaise</b> éditée à Lubumbashi</div>
+      <div class="sep"></div>
+      <div>À partir de <b>5 000 CDF/mois</b> (prix indicatif)</div>
+      <div class="sep"></div>
+      <div>biasharatech9@gmail.com</div>
+    </footer>
+
+  </div>
+</div>
+</body>
+</html>

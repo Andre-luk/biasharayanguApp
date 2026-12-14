@@ -53,7 +53,7 @@ lib/
   ui/                  → mise en page adaptative (contenu centré sur ordinateur)
   widgets/             → composants partagés (puces de statut, dialogues…)
   db_helper.dart       → base SQLite locale (repli hors ligne)
-supabase/migrations/   → 177 migrations SQL idempotentes (0000 → 0177, puis 0179)
+supabase/migrations/   → 187 migrations SQL idempotentes (0000 → 0190)
                         (aucune 0178 : le correctif 178 est purement client)
 test/                  → tests purs (modèles, permissions, rapports, modules,
                           devises, factures d'abonnement, quotas IA, codes de
@@ -270,6 +270,30 @@ L'URL et la clé publique `anon` sont déclarées dans `lib/main.dart`
               désormais le propriétaire et tout utilisateur dont l'ID est un
               espace. Contrôle indépendant : aucun identifiant d'espace vu
               depuis une autre entreprise.
+0189          CORRECTIF 189 — LA DEVISE DE L'ARTICLE VAUT AUSSI À LA VENTE :
+              un article prixé en dollars (Module 29) était enregistré « 2 »
+              au lieu de 2 × 2 800 = 5 600 CDF dans `ventes.prix` et
+              `caisse.montant_total` — la facture, le tableau de bord et les
+              rapports affichaient donc « 2 CDF ». `rpc_vente_valider`
+              convertit désormais le prix (et celui de l'emballage) dans la
+              devise de l'entreprise AVANT les totaux, la négociation et les
+              cadeaux ; `rpc_commande_ligne_ajouter` fait de même pour les
+              additions de restaurant. Le coût des marchandises
+              (`produits.prix_achat`, saisi dans la devise de l'article) est
+              converti partout où la marge est calculée (`finance_stats_
+              periode`, `rpc_finance_tableau_bord`, `rpc_finance_rapport`,
+              `rpc_rapport_entreprise`, `analyse_lignes_ventes`). Helpers
+              `devise_de_travail()` et `montant_en_devise_entreprise()`.
+              Le prix catalogue n'est PAS réécrit ; un bloc OPTIONNEL
+              (commenté en fin de fichier) répare les ventes déjà saisies.
+0190          CORRECTIF 190 — VENTES FLEXIBLES D'ETS ELFD RANAKEN : la boutique
+              n'avait aucune ligne `parametres_vente` → négociation, réduction
+              et cadeaux étaient DÉSACTIVÉS : l'encaissement n'affichait que
+              « Montant reçu » et refusait tout prix discuté (« montant
+              insuffisant »). Le script crée la ligne (négociation + réduction
+              ouvertes à 10 %, listes limitées au propriétaire, cadeaux
+              désactivés) avec `on conflict do nothing` : il ne modifie jamais
+              un réglage déjà personnalisé dans l'application.
 ```
 
 **Correctif 178** — isolation des sessions (client uniquement, aucune
@@ -286,6 +310,19 @@ cartes métier de l'accueil attendent le profil de modules. Détails :
 et **un seul périmètre / une seule journée pour tous les chiffres** (tableau
 de bord, rapport du patron, rapports vendeurs). Détails :
 `docs/correctif_179_finances_et_rapport_vendeurs.md`.
+
+**Correctif 189** — la devise de l'article vaut aussi à la vente : un article
+prixé en dollars était enregistré « 2 » au lieu de 5 600 CDF (facture, caisse,
+tableau de bord, rapports). Le serveur convertit désormais au taux du jour
+avant de calculer les totaux, et le coût des marchandises est converti partout
+où la marge est calculée. Détails :
+`docs/correctif_189_vente_devise_article.md`.
+
+**Correctif 190** — ventes flexibles : le PROPRIÉTAIRE peut toujours négocier,
+réduire et offrir (même sans réglage enregistré) ; au moment d'encaisser, le
+montant remis inférieur au total devient la réduction retenue — plus de
+« montant insuffisant » quand le prix a été discuté. Les collaborateurs restent
+soumis au réglage du patron. Détails : `docs/correctif_190_ventes_flexibles.md`.
 
 ⚠️ La migration **0020** doit être exécutée **seule** (PostgreSQL n'autorise
 pas d'utiliser une nouvelle valeur d'énum dans la même transaction).

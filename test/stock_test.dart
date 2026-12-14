@@ -16,6 +16,7 @@ import 'package:biashara_yangu/models/inventaire_ligne.dart';
 import 'package:biashara_yangu/models/statut_stock.dart';
 import 'package:biashara_yangu/models/stock_article.dart';
 import 'package:biashara_yangu/services/stock_service.dart';
+import 'package:biashara_yangu/utils/devise_produit.dart';
 import 'package:biashara_yangu/utils/format_utils.dart';
 
 Conditionnement _fardeDe12({int produitId = 492}) => Conditionnement(
@@ -303,6 +304,23 @@ void main() {
       ];
 
       expect(StockCalculs.valeurAchat(liste), 2000.0);
+    });
+
+    test('valeur du stock : prix d\'achat ramené dans la devise de l\'entreprise', () {
+      // 💵 MODULE 29 — 2 $ l'unité (taux par défaut 2 800) : sans conversion,
+      // le tableau de bord annonçait « 20 CDF » pour 20 $ de marchandise.
+      final List<Article> liste = <Article>[
+        Article(id: 1, nom: 'A', quantite: 10, prixAchat: 2, devise: 'USD'),
+      ];
+
+      expect(
+        StockCalculs.valeurAchat(
+          liste,
+          prixAchatConverti: (Article article, double prixAchat) =>
+              versDeviseEntreprise(prixAchat, article.devise),
+        ),
+        56000.0,
+      );
     });
 
     test('statut d\'un article (raccourci)', () {

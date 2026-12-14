@@ -162,7 +162,7 @@ void main() {
           prixNegocie: 2200,
           parametres: nonAutorise,
         ),
-        contains('désactivée'),
+        contains('pas autorisé'),
       );
     });
 

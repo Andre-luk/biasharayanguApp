@@ -1,5 +1,13 @@
 # Passerelle de paiement SerdiPay — intégration Biashara Yangu
 
+> **⚠️ MISE À JOUR DU 11/12/2026 — CORRECTIF 187**
+> Le webhook ne vit plus dans la fonction `serdipay` : il est servi par
+> **`serdipay-webhook`** (`verify_jwt = false`), tandis que `serdipay` passe en
+> `verify_jwt = true`. La confirmation est désormais atomique et couvre les
+> collaborateurs réellement facturés. Les sections ci-dessous décrivent
+> l'ancienne architecture (conservée pour l'historique) : pour le déploiement,
+> suivre **`docs/correctif_187_serdipay_webhook_atomique.md`**.
+>
 > **Statut** : code livré côté dépôt (migration `79`, Edge Function `serdipay`,
 > écran Flutter). **Rien n'est actif tant que le déploiement n'est pas fait**
 > (voir §5) et que SerdiPay n'a pas fourni ses identifiants (§2).

@@ -157,10 +157,21 @@ class StockCalculs {
   }
 
   /// Valeur du stock au prix d'achat (unités de base × prix d'achat).
-  static double valeurAchat(List<Article> articles) {
+  ///
+  /// 💵 MODULE 29 — [prixAchatConverti] ramène le prix d'achat dans la devise
+  /// de l'entreprise. Un article prixé en dollars et vendu dans une boutique
+  /// tenue en francs vaut sinon 2 800 fois moins dans le total : l'écran de
+  /// stock annoncerait « 2 CDF » pour un stock de 2 $.
+  static double valeurAchat(
+    List<Article> articles, {
+    double Function(Article article, double prixAchat)? prixAchatConverti,
+  }) {
     double total = 0;
     for (final Article article in articles) {
-      total += article.quantite * article.prixAchat;
+      final double prix = prixAchatConverti == null
+          ? article.prixAchat
+          : prixAchatConverti(article, article.prixAchat);
+      total += article.quantite * prix;
     }
     return total;
   }

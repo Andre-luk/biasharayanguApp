@@ -281,14 +281,17 @@ abstract final class ReglesVenteFlexible {
   static double arrondi(double valeur) => (valeur * 100).roundToDouble() / 100;
 
   /// La négociation est-elle ouverte au vendeur ?
-  static bool negociationPossible(ParametresVente p) =>
-      p.negociationActivee && p.peutNegocier;
+  ///
+  /// 💡 Le SERVEUR est la seule autorité : `peut_negocier` est vrai quand le
+  /// propriétaire a ouvert la négociation **ou quand c'est lui qui vend** (le
+  /// patron n'a pas à s'autoriser lui-même pour ajuster son propre prix).
+  static bool negociationPossible(ParametresVente p) => p.peutNegocier;
 
-  static bool reductionPossible(ParametresVente p) =>
-      p.reductionActivee && p.peutReduire;
+  /// La réduction sur le panier est-elle ouverte au vendeur ?
+  static bool reductionPossible(ParametresVente p) => p.peutReduire;
 
-  static bool cadeauPossible(ParametresVente p) =>
-      p.cadeauxActifs && p.peutOffrir;
+  /// Les cadeaux sont-ils ouverts au vendeur ?
+  static bool cadeauPossible(ParametresVente p) => p.peutOffrir;
 
   /// Prix unitaire le plus bas autorisé pour une ligne.
   static double prixPlancher({
@@ -312,7 +315,9 @@ abstract final class ReglesVenteFlexible {
     required ParametresVente parametres,
   }) {
     if (!negociationPossible(parametres)) {
-      return 'La négociation des prix est désactivée pour votre boutique.';
+      return parametres.negociationActivee
+          ? 'Votre compte n\'est pas autorisé à négocier les prix.'
+          : 'La négociation des prix est désactivée pour votre boutique.';
     }
     if (prixNegocie <= 0) {
       return 'Le prix négocié doit être supérieur à zéro.';
@@ -366,7 +371,9 @@ abstract final class ReglesVenteFlexible {
   }) {
     if (valeur <= 0) return null;
     if (!reductionPossible(parametres)) {
-      return 'Les réductions sont désactivées pour votre boutique.';
+      return parametres.reductionActivee
+          ? 'Votre compte n\'est pas autorisé à accorder une réduction.'
+          : 'Les réductions sont désactivées pour votre boutique.';
     }
     if (type == TypeReduction.pourcentage && valeur > 100) {
       return 'Une réduction en pourcentage ne peut pas dépasser 100 %.';

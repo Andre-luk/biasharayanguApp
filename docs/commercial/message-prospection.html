@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>BIASHARA YANGU — Message de prise de contact</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --marine: #1f3864;
+    --encre: #1c2430;
+    --gris: #5b6675;
+    --trait: #dfe4ec;
+    --orange: #c25e1f;
+    --fond: #f5f7fa;
+  }
+  html { font-size: 10pt; }
+  body {
+    font-family: 'Noto Sans', 'Liberation Sans', 'DejaVu Sans', Arial, sans-serif;
+    color: var(--encre);
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+    font-size: 9.8pt; line-height: 1.55;
+  }
+  .page {
+    width: 210mm; height: 297mm;
+    padding: 17mm 19mm 14mm;
+    display: flex; flex-direction: column;
+    position: relative;
+    page-break-after: always;
+  }
+  .page:last-child { page-break-after: auto; }
+
+  /* ---------- En-tête ---------- */
+  .entete { display: flex; align-items: center; gap: 4mm; padding-bottom: 3.4mm; border-bottom: 0.4mm solid var(--trait); }
+  .entete img { height: 13mm; display: block; }
+  .entete .nom { font-size: 14pt; font-weight: 800; letter-spacing: -0.3pt; color: var(--marine); }
+  .entete .sous { font-size: 7.5pt; font-weight: 600; letter-spacing: 1.6pt; text-transform: uppercase; color: var(--gris); margin-top: 1mm; }
+  .entete .droite { margin-left: auto; text-align: right; font-size: 8pt; color: var(--gris); line-height: 1.5; }
+  .entete .droite b { display: block; color: var(--marine); font-size: 8.5pt; letter-spacing: .3pt; }
+
+  h1 { font-size: 19.5pt; font-weight: 900; letter-spacing: -0.7pt; color: var(--marine); margin-top: 4mm; line-height: 1.12; }
+  .chapeau { font-size: 10pt; color: var(--gris); margin-top: 2mm; max-width: 152mm; }
+
+  .note {
+    margin-top: 4.5mm; padding: 3.2mm 4mm;
+    background: var(--fond); border-left: 1mm solid var(--marine);
+    font-size: 8.6pt; color: #33404f;
+  }
+  .note b { color: var(--marine); }
+
+  .etiquette-section {
+    display: flex; align-items: center; gap: 3mm;
+    margin: 5mm 0 2.5mm;
+    font-size: 7.6pt; font-weight: 800; letter-spacing: 1.8pt;
+    text-transform: uppercase; color: var(--marine);
+  }
+  .etiquette-section::after { content: ''; flex: 1; height: 0.3mm; background: var(--trait); }
+
+  /* ---------- Bloc de message ---------- */
+  .lettre {
+    border: 0.35mm solid var(--trait);
+    border-radius: 2.5mm;
+    padding: 4.5mm 6mm;
+    background: #fff;
+    font-size: 9.4pt; line-height: 1.47;
+  }
+  .lettre p { margin: 0 0 2.1mm; }
+  .lettre p:last-child { margin-bottom: 0; }
+  .lettre .objet { font-weight: 700; color: var(--marine); }
+  .lettre .signature { margin-top: 2.4mm; padding-top: 2.2mm; border-top: 0.3mm solid var(--trait); color: var(--gris); font-size: 8.8pt; line-height: 1.45; }
+  .lettre .signature b { color: var(--encre); }
+  .champ { background: #fdf1e7; color: var(--orange); font-weight: 700; padding: 0 1mm; border-radius: 0.8mm; }
+
+  .lettre-courte { font-size: 9.1pt; }
+  .lettre-courte p { margin-bottom: 2.3mm; }
+
+  /* ---------- Règles ---------- */
+  .regles { margin-top: 2mm; }
+  .regle { display: grid; grid-template-columns: 5mm 1fr; gap: 3mm; margin-bottom: 3.2mm; }
+  .regle .num {
+    width: 5mm; height: 5mm; border-radius: 50%;
+    background: var(--marine); color: #fff;
+    font-size: 7.5pt; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .regle p { font-size: 9.3pt; line-height: 1.55; }
+  .regle b { color: var(--marine); }
+
+  .objections { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5mm; }
+  .objections > div { background: var(--fond); border-radius: 2mm; padding: 3.2mm 4mm; }
+  .objections b { display: block; color: var(--marine); font-size: 9pt; margin-bottom: 1.2mm; }
+  .objections p { font-size: 8.5pt; line-height: 1.5; color: #3a4553; }
+
+  .bloc-contact {
+    margin-top: auto;
+    padding: 4mm 5mm;
+    background: var(--marine); color: #fff;
+    border-radius: 2.5mm;
+    display: flex; align-items: center; gap: 5mm;
+  }
+  .bloc-contact .t { font-size: 9pt; line-height: 1.5; }
+  .bloc-contact .t b { display: block; font-size: 10.5pt; margin-bottom: 1mm; }
+  .bloc-contact .t span { opacity: .8; }
+
+  .pied {
+    position: absolute; left: 19mm; right: 19mm; bottom: 8mm;
+    display: flex; justify-content: space-between;
+    font-size: 7.4pt; color: #8a95a3;
+    border-top: 0.25mm solid var(--trait); padding-top: 2.5mm;
+  }
+  .pied b { color: var(--marine); }
+
+  .exemple { margin-top: 3mm; font-size: 8.6pt; color: var(--gris); }
+  .exemple b { color: var(--encre); }
+</style>
+</head>
+<body>
+
+<!-- ============================ PAGE 1 ============================ -->
+<section class="page">
+  <header class="entete">
+    <img src="../../marketing/depliant/assets/logo-biashara.png" alt="Biashara Yangu">
+    <div>
+      <div class="nom">Biashara&nbsp;Yangu</div>
+      <div class="sous">Gestion de commerce · Lubumbashi</div>
+    </div>
+    <div class="droite">
+      <b>Prise de contact</b>
+      Document de prospection<br>Décembre 2026
+    </div>
+  </header>
+
+  <h1>Message à envoyer<br>aux établissements</h1>
+  <p class="chapeau">
+    Texte destiné aux patrons dont le numéro figure sur la porte de l'établissement.
+    Il se lit comme une lettre, pas comme une publicité : il explique ce que fait
+    l'application, puis propose un rendez-vous.
+  </p>
+
+  <div class="note">
+    <b>Avant l'envoi</b> — remplacez les trois mentions surlignées : le nom du
+    responsable, le nom de l'établissement et votre prénom. Le reste peut être
+    envoyé tel quel. Si vous ne connaissez pas le nom, écrivez simplement
+    « Bonjour Monsieur » ou « Bonjour Madame ».
+  </div>
+
+  <div class="etiquette-section">Message principal</div>
+
+  <article class="lettre">
+    <p>Bonjour Monsieur <span class="champ">[Nom]</span>,</p>
+
+    <p>
+      Je m'appelle <span class="champ">[Prénom]</span> et je travaille pour
+      Biashara Yangu, une application congolaise de gestion de commerce
+      développée à Lubumbashi.
+    </p>
+
+    <p>
+      J'ai relevé le numéro affiché sur la porte de
+      <span class="champ">[nom de l'établissement]</span> en passant dans votre
+      quartier. Je me permets de vous écrire parce que je pense que notre
+      application peut vous être utile au quotidien. Si ce n'est pas le cas,
+      dites-le moi simplement et je ne vous contacterai plus.
+    </p>
+
+    <p>
+      Biashara Yangu sert à tenir les comptes d'un commerce depuis un téléphone
+      ou un ordinateur. Le vendeur enregistre chaque vente, au code-barres ou à
+      la main. L'application met à jour la caisse et le stock au fur et à mesure,
+      imprime le ticket si vous le souhaitez et garde la trace de toutes les
+      opérations.
+    </p>
+
+    <p>
+      Le soir, vous recevez le résumé de votre journée : l'argent entré en caisse,
+      le bénéfice réel après le coût des marchandises, les produits qui commencent
+      à manquer et les crédits accordés aux clients. Vous pouvez aussi voir qui a
+      modifié un prix ou annulé une vente, et à quelle heure.
+    </p>
+
+    <p>
+      L'application a un deuxième usage, peut-être le plus utile pour vous : elle
+      rend votre établissement visible. Un client qui cherche un produit sur son
+      téléphone voit les commerces qui le vendent, avec le prix, le quartier, et
+      un bouton pour vous appeler ou vous écrire. Il n'a pas besoin de créer un
+      compte, et cela ne vous coûte rien de plus.
+    </p>
+
+    <p>
+      Tout continue de fonctionner lorsque la connexion est mauvaise : les ventes
+      sont enregistrées sur place et se synchronisent dès que le réseau revient.
+      L'installation se fait avec vous, nous créons ensemble vos articles et vos
+      prix ; vous n'avez rien à saisir seul.
+    </p>
+
+    <p>
+      L'abonnement commence à 5 000 francs congolais par mois, selon l'activité et
+      le nombre de personnes qui utilisent l'application.
+    </p>
+
+    <p>
+      Si vous souhaitez en savoir plus, je peux passer vous montrer l'application
+      pendant quinze minutes, avec vos propres articles. Répondez à ce message ou
+      appelez-moi au +243 974 084 668, et nous fixons un jour qui vous convient.
+    </p>
+
+    <p>Bien à vous,</p>
+
+    <div class="signature">
+      <b>Prénom Nom</b><br>
+      Biashara Yangu · Lubumbashi<br>
+      +243 974 084 668 · biasharatech9@gmail.com
+    </div>
+  </article>
+
+  <div class="pied">
+    <span><b>Biashara Yangu</b> — message de prise de contact</span>
+    <span>Page 1 sur 3</span>
+  </div>
+</section>
+
+<!-- ============================ PAGE 2 ============================ -->
+<section class="page">
+  <header class="entete">
+    <img src="../../marketing/depliant/assets/logo-biashara.png" alt="Biashara Yangu">
+    <div>
+      <div class="nom">Biashara&nbsp;Yangu</div>
+      <div class="sous">Gestion de commerce · Lubumbashi</div>
+    </div>
+    <div class="droite">
+      <b>Version courte et relances</b>
+      Trois textes de rechange<br>selon la situation
+    </div>
+  </header>
+
+  <h1 style="font-size:18pt">Version courte et relances</h1>
+  <p class="chapeau">
+    Même ton, même contenu, en plus bref. À utiliser quand vous écrivez depuis un
+    téléphone ou lorsque vous savez que le patron lit rarement les longs messages.
+  </p>
+
+  <div class="etiquette-section">Version courte — WhatsApp</div>
+
+  <article class="lettre lettre-courte">
+    <p>Bonjour Monsieur <span class="champ">[Nom]</span>,</p>
+
+    <p>
+      Je m'appelle <span class="champ">[Prénom]</span>, je travaille pour Biashara
+      Yangu, une application congolaise de gestion de commerce. J'ai relevé le
+      numéro affiché sur la porte de
+      <span class="champ">[nom de l'établissement]</span> en passant dans votre
+      quartier, et je me permets de vous écrire.
+    </p>
+
+    <p>
+      En résumé : l'application enregistre les ventes, tient la caisse et le stock
+      à jour, et vous donne chaque soir le bénéfice réel de la journée. Elle permet
+      aussi aux clients qui cherchent un produit sur leur téléphone de voir votre
+      établissement, son prix, et de vous appeler directement.
+    </p>
+
+    <p>
+      Si vous voulez, je peux passer vous la montrer pendant quinze minutes, avec
+      vos propres articles. Répondez à ce message ou appelez-moi au
+      +243 974 084 668.
+    </p>
+
+    <p>Bien à vous,</p>
+    <div class="signature">
+      <b>Prénom Nom</b> · Biashara Yangu · +243 974 084 668
+    </div>
+  </article>
+
+  <div class="etiquette-section">Première relance — trois jours après</div>
+
+  <article class="lettre lettre-courte">
+    <p>Bonjour Monsieur <span class="champ">[Nom]</span>,</p>
+
+    <p>
+      Je reviens vers vous à propos de mon message de la semaine dernière. Je ne
+      veux pas vous importuner : je voulais simplement savoir si vous avez eu le
+      temps de le lire.
+    </p>
+
+    <p>
+      Une information qui peut vous intéresser : les clients de votre quartier
+      cherchent déjà leurs produits sur l'application, et les commerces bien
+      renseignés reçoivent des appels qu'ils n'auraient pas eus autrement. Si vous
+      le souhaitez, je peux vérifier gratuitement si
+      <span class="champ">[nom de l'établissement]</span> apparaît déjà, et comment
+      le rendre plus visible. Cela prend deux minutes.
+    </p>
+
+    <p>Bien à vous,</p>
+    <div class="signature">
+      <b>Prénom Nom</b> · Biashara Yangu · +243 974 084 668
+    </div>
+  </article>
+
+  <div class="etiquette-section">Dernière relance — dix jours après</div>
+
+  <article class="lettre lettre-courte">
+    <p>Bonjour Monsieur <span class="champ">[Nom]</span>,</p>
+
+    <p>
+      Je ne vous écrirai plus après ce message, pour ne pas vous déranger. Si le
+      moment n'est pas opportun, dites-le moi et je repasserai dans un mois. Si
+      c'est le temps qui manque, sachez que la mise en place se fait en une
+      demi-journée avec vos articles : vous n'avez rien à saisir vous-même.
+    </p>
+
+    <p>Dans tous les cas, je vous souhaite une bonne continuation.</p>
+
+    <p>Bien à vous,</p>
+    <div class="signature">
+      <b>Prénom Nom</b> · Biashara Yangu · +243 974 084 668
+    </div>
+  </article>
+
+  <div class="pied">
+    <span><b>Biashara Yangu</b> — message de prise de contact</span>
+    <span>Page 2 sur 3</span>
+  </div>
+</section>
+
+<!-- ============================ PAGE 3 ============================ -->
+<section class="page">
+  <header class="entete">
+    <img src="../../marketing/depliant/assets/logo-biashara.png" alt="Biashara Yangu">
+    <div>
+      <div class="nom">Biashara&nbsp;Yangu</div>
+      <div class="sous">Gestion de commerce · Lubumbashi</div>
+    </div>
+    <div class="droite">
+      <b>Règles d'envoi</b>
+      À lire avant d'écrire<br>aux établissements
+    </div>
+  </header>
+
+  <h1 style="font-size:18pt">Bien envoyer ce message</h1>
+
+  <div class="etiquette-section">Envoyer comme une personne, pas comme une publicité</div>
+
+  <div class="regles">
+    <div class="regle">
+      <div class="num">1</div>
+      <p><b>Écrivez depuis votre propre numéro</b>, avec votre nom et votre photo. Un compte sans visage ou une liste de diffusion fait perdre toute crédibilité.</p>
+    </div>
+    <div class="regle">
+      <div class="num">2</div>
+      <p><b>Un message par établissement</b>, puis deux relances au maximum. Si la personne refuse ou demande d'arrêter, remerciez-la et ne la contactez plus.</p>
+    </div>
+    <div class="regle">
+      <div class="num">3</div>
+      <p><b>Dites toujours où vous avez trouvé le numéro.</b> C'est la première question que le patron se posera ; la réponse le rassure.</p>
+    </div>
+    <div class="regle">
+      <div class="num">4</div>
+      <p><b>Envoyez par petits groupes</b>, quinze à vingt conversations par jour, et répondez réellement. Un envoi massif depuis un numéro personnel peut être bloqué par WhatsApp.</p>
+    </div>
+    <div class="regle">
+      <div class="num">5</div>
+      <p><b>Choisissez le bon moment</b> : entre 8 h et 10 h, ou entre 16 h et 18 h. Évitez le dimanche et les heures de forte affluence.</p>
+    </div>
+    <div class="regle">
+      <div class="num">6</div>
+      <p><b>Ne promettez aucun chiffre de résultat.</b> Le prix annoncé reste indicatif : « à partir de 5 000 CDF par mois, selon l'activité ».</p>
+    </div>
+  </div>
+
+  <div class="etiquette-section">Si le patron répond par une question</div>
+
+  <div class="objections">
+    <div>
+      <b>« C'est cher. »</b>
+      <p>L'abonnement commence à 5 000 CDF par mois. Si l'application permet de récupérer ne serait-ce qu'une partie de ce qui se perd aujourd'hui en erreurs de caisse, en ruptures et en crédits oubliés, elle se rembourse vite. On peut chiffrer avec vos vrais montants.</p>
+    </div>
+    <div>
+      <b>« Je gère déjà sur cahier. »</b>
+      <p>Le cahier ne fait pas les additions de toute la journée, n'avertit pas quand un produit manque et ne rend pas la boutique visible aux clients qui ne la connaissent pas encore. L'application complète le cahier, elle ne le juge pas.</p>
+    </div>
+    <div>
+      <b>« Mes vendeurs ne sauront pas l'utiliser. »</b>
+      <p>Le vendeur scanne et encaisse, il n'a presque rien à retenir. Et vous décidez qui a le droit de modifier un prix ou d'annuler une vente.</p>
+    </div>
+    <div>
+      <b>« Et sans internet ? »</b>
+      <p>Les ventes s'enregistrent sur le téléphone et se synchronisent dès que le réseau revient. Rien n'est perdu pendant une coupure.</p>
+    </div>
+  </div>
+
+  <div class="bloc-contact">
+    <div class="t">
+      <b>Pièce jointe recommandée</b>
+      <span>L'affiche Biashara Yangu (fichier PNG ou PDF) s'envoie avec le message principal.</span>
+    </div>
+    <div class="t" style="margin-left:auto; text-align:right">
+      <b>+243 974 084 668</b>
+      <span>biasharatech9@gmail.com</span>
+    </div>
+  </div>
+
+  <div class="pied">
+    <span><b>Biashara Yangu</b> — message de prise de contact</span>
+    <span>Page 3 sur 3</span>
+  </div>
+</section>
+
+</body>
+</html>

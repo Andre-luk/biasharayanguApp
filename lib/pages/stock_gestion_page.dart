@@ -30,6 +30,7 @@ import 'package:biashara_yangu/models/stock_article.dart';
 import 'package:biashara_yangu/services/article_service.dart';
 import 'package:biashara_yangu/services/permission_service.dart';
 import 'package:biashara_yangu/services/stock_service.dart';
+import 'package:biashara_yangu/utils/devise_produit.dart';
 import 'package:biashara_yangu/utils/ecoute_contexte_entreprise.dart';
 import 'package:biashara_yangu/utils/format_utils.dart';
 import 'package:biashara_yangu/widgets/app_dropdown_field.dart';
@@ -377,7 +378,12 @@ class _StockGestionPageState extends State<StockGestionPage>
     final int ruptures = StockCalculs.compter(_articles, StatutStock.rupture);
     final int faibles = StockCalculs.compter(_articles, StatutStock.faible);
     final int alertes = ruptures + faibles;
-    final double valeur = StockCalculs.valeurAchat(_articles);
+    // 💵 MODULE 29 — valeur du stock dans la devise de l'entreprise.
+    final double valeur = StockCalculs.valeurAchat(
+      _articles,
+      prixAchatConverti: (Article article, double prixAchat) =>
+          versDeviseEntreprise(prixAchat, article.devise),
+    );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),

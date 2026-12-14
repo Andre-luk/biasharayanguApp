@@ -20,6 +20,7 @@ import 'package:biashara_yangu/models/ligne_panier.dart';
 import 'package:biashara_yangu/models/parametres_vente.dart';
 import 'package:biashara_yangu/models/vente_enregistree.dart';
 import 'package:biashara_yangu/services/article_service.dart';
+import 'package:biashara_yangu/services/devise_service.dart';
 import 'package:biashara_yangu/services/panier_service.dart';
 import 'package:biashara_yangu/services/vente_service.dart';
 import 'package:biashara_yangu/services/ventes_commerciales_service.dart';
@@ -149,7 +150,11 @@ class _EncaissementPageState extends State<EncaissementPage> {
       _mode == 'especes' && !VenteService.montantSuffisant(_total, _montantRecu);
 
   bool get _peutValider =>
-      !_enregistrement && !_panier.estVide && !_montantInsuffisant;
+      !_enregistrement &&
+      !_panier.estVide &&
+      // 💵 Un montant inférieur au total reste acceptable quand il peut être
+      //  retenu en réduction (prix discuté avec le client).
+      (!_montantInsuffisant || _parametres.peutReduire);
 
   // ---------------------------------------------------------------------------
   // VALIDATION
@@ -158,7 +163,24 @@ class _EncaissementPageState extends State<EncaissementPage> {
   Future<void> _valider() async {
     FocusScope.of(context).unfocus();
 
-    // 🛡️ Contrôle local du seuil de validation du responsable : le serveur le
+    // � LE PRIX DISCUTÉ EST LE MONTANT REMIS.
+    //  Si le caissier a saisi moins que le total et qu'il est autorisé à
+    //  réduire, on retient EXACTEMENT ce montant (la différence devient la
+    //  réduction). Une seule validation suffit : plus de « montant
+    //  insuffisant » quand le prix a été négocié avec le client.
+    if (_montantInsuffisant && _parametres.peutReduire) {
+      final double? recu = _montantRecu;
+      if (recu == null || recu <= 0) {
+        setState(() => _erreur =
+            'Saisissez le montant remis par le client (supérieur à zéro).');
+        return;
+      }
+      _appliquerReductionDuMontant();
+      if (!mounted) return;
+      if (_erreur != null || _montantInsuffisant) return;
+    }
+
+    // �🛡️ Contrôle local du seuil de validation du responsable : le serveur le
     // revérifie de toute façon, mais autant l'expliquer avant l'envoi.
     if (_parametres.validationSeuil != null &&
         !_parametres.estProprietaire &&
@@ -248,6 +270,7 @@ class _EncaissementPageState extends State<EncaissementPage> {
                         _buildChampMontantRecu(),
                         const SizedBox(height: 12),
                         _buildRendu(),
+                        _buildAideMontantInsuffisant(),
                       ],
                       if (_mode == 'mobile_money') ...<Widget>[
                         const SizedBox(height: 18),
@@ -594,7 +617,8 @@ class _EncaissementPageState extends State<EncaissementPage> {
                 decoration: InputDecoration(
                   labelText: _typeRemise == TypeReduction.pourcentage
                       ? 'Réduction sur le panier (%)'
-                      : 'Réduction sur le panier (CDF)',
+                      : 'Réduction sur le panier '
+                          '(${DeviseService.instance.symbole})',
                   prefixIcon: const Icon(Icons.local_offer_outlined),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -787,15 +811,118 @@ class _EncaissementPageState extends State<EncaissementPage> {
       controller: _montantRecuControleur,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
-        labelText: 'Montant reçu (CDF)',
+        labelText: 'Montant reçu (${DeviseService.instance.symbole})',
         prefixIcon: const Icon(Icons.payments_outlined),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         filled: true,
         errorText: _montantInsuffisant
-            ? 'Montant insuffisant : ${formatMontant(_total)} attendu.'
+            ? (_parametres.peutReduire
+                ? 'Inférieur au total (${formatMontant(_total)}) : retenez ce '
+                    'montant en réduction (bouton ci-dessous).'
+                : 'Montant inférieur au total : ${formatMontant(_total)} attendu.')
             : null,
       ),
     );
+  }
+
+  /// 💬 Le montant remis est inférieur au total : deux issues possibles.
+  ///
+  ///  • la réduction est autorisée → un bouton calcule la différence pour
+  ///    retenir EXACTEMENT le montant remis (le prix discuté) ;
+  ///  • elle est désactivée pour la boutique → on explique pourquoi, et le
+  ///    propriétaire peut l'activer sans quitter la caisse.
+  Widget _buildAideMontantInsuffisant() {
+    if (!_montantInsuffisant) return const SizedBox.shrink();
+
+    final ThemeData theme = Theme.of(context);
+    final double? recu = _montantRecu;
+    final double difference =
+        recu == null ? 0 : ReglesVenteFlexible.arrondi(_brut - recu);
+
+    if (_parametres.peutReduire) {
+      if (difference <= 0 || recu == null || recu <= 0) {
+        return const SizedBox.shrink();
+      }
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: FilledButton.tonalIcon(
+          onPressed: _appliquerReductionDuMontant,
+          icon: const Icon(Icons.local_offer_outlined, size: 18),
+          label: Text(
+            'Retenir ${formatMontant(recu)} : réduction de '
+            '${formatMontant(difference)}',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest
+              .withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(Icons.info_outline_rounded,
+                    size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'La négociation et les réductions sont désactivées pour '
+                    'cette boutique : le montant remis doit couvrir le total. '
+                    '${_parametres.estProprietaire ? 'Activez-les une fois pour toutes, elles seront alors proposées ici à chaque vente.' : 'Demandez au propriétaire de les activer (Paramètres → Ventes flexibles).'}',
+                    style: const TextStyle(fontSize: 12.5),
+                  ),
+                ),
+              ],
+            ),
+            if (_parametres.estProprietaire) ...<Widget>[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _ouvrirParametresVente,
+                icon: const Icon(Icons.tune_rounded, size: 18),
+                label: const Text('Paramètres → Ventes flexibles'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Retient le montant remis : la différence avec le total devient la
+  /// réduction du panier (contrôlée par les plafonds du propriétaire).
+  void _appliquerReductionDuMontant() {
+    final double? recu = _montantRecu;
+    if (recu == null || recu <= 0) return;
+    final double difference = ReglesVenteFlexible.arrondi(_brut - recu);
+    if (difference <= 0) return;
+
+    // Réduction en MONTANT : un pourcentage donnerait un total arrondi
+    // différent de ce que le client a réellement remis.
+    setState(() {
+      _typeRemise = TypeReduction.montant;
+      _erreur = null;
+    });
+    _remiseControleur.text = difference.toStringAsFixed(2);
+    // Le listener `_onRemiseModifiee` applique la réduction au panier et
+    // vérifie les plafonds (une erreur s'affiche s'ils sont dépassés).
+  }
+
+  /// Ouvre les réglages « Ventes flexibles » puis recharge les droits.
+  Future<void> _ouvrirParametresVente() async {
+    await context.push('/settings/parametres-vente');
+    if (!mounted) return;
+    await _chargerReglages();
   }
 
   Widget _buildRendu() {

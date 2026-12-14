@@ -4,48 +4,43 @@
 //  Passerelle de paiement SerdiPay (RDC) : Orange Money, Airtel Money,
 //  M-Pesa, Afrimoney, carte bancaire.
 //
-//  RÔLES
-//  -----
+//  RÔLES (correctif 187)
+//  ---------------------
 //    1) `POST /initier`  (JWT utilisateur)  → ouvre un paiement et renvoie
 //       l'URL de paiement / le message USSD. Le MONTANT est calculé par la
 //       base (`rpc_serdipay_ouvrir`) : il n'est JAMAIS fourni par l'app.
-//    2) `POST /webhook`  (PUBLIC, signature HMAC) → SerdiPay notifie le
-//       changement de statut. On vérifie la signature, le montant, puis on
-//       crédite l'abonnement (`rpc_serdipay_confirmer`, idempotent).
-//    3) `POST /statut`   (JWT utilisateur) → sondage de l'app (filet de
-//       sécurité si le webhook n'arrive pas : on interroge aussi SerdiPay).
-//    4) `GET  /ping`     (public) → diagnostic de configuration.
+//    2) `POST /statut`   (JWT utilisateur) → sondage de l'app (filet de
+//       sécurité si le webhook n'arrive pas : interroge aussi SerdiPay).
+//    3) `GET  /ping`     → diagnostic de configuration (aucun secret).
+//
+//  ⚠️ LE WEBHOOK N'EST PLUS ICI.
+//     Il vit dans `supabase/functions/serdipay-webhook` (verify_jwt = false),
+//     car une fonction Edge a un seul réglage « Verify JWT » pour TOUTES ses
+//     routes. Séparer permet de protéger /initier et /statut par la passerelle
+//     tout en gardant un point d'entrée public dédié au fournisseur.
 //
 //  ⚠️ SÉCURITÉ — À NE PAS AFFAIBLIR
 //  --------------------------------
 //    • La clé `service_role` ne sort jamais d'ici.
-//    • Le webhook REFUSE tout appel non signé (503 si le secret n'est pas
-//      défini, 401 si la signature est absente ou fausse). Sans ce contrôle,
-//      n'importe qui pourrait s'offrir un abonnement.
-//    • Le montant annoncé par le fournisseur est comparé au montant attendu
-//      EN BASE ; un écart > 0,01 met le paiement en `echoue`.
-//    • Toute confirmation est idempotente (un webhook rejoué ne crédite pas
-//      deux fois).
+//    • `/initier` et `/statut` exigent une session utilisateur.
+//    • `/diag-*` exigent le secret `SERDIPAY_RELAIS_TOKEN` (plus de valeur
+//      codée en dur) et la vérification JWT de la passerelle.
+//    • Aucun secret ni corps de paiement n'est journalisé.
 //
-//  ⚠️ DÉPLOIEMENT
-//  --------------
-//   1. SQL d'abord : `supabase/migrations/20260916000079_passerelle_serdipay.sql`
-//      (tables + RPC). Rien ne fonctionne sans elle.
-//   2. Dashboard → Edge Functions → `serdipay` → coller ce fichier → Deploy
-//      (ou `npx supabase functions deploy serdipay --project-ref <ref>`).
-//   3. ⚠️ DÉSACTIVER « Verify JWT » sur cette fonction : le webhook arrive
-//      SANS JWT. Les routes privées vérifient elles-mêmes le jeton.
-//      (équivalent CLI : `--no-verify-jwt`)
-//   4. Secrets à créer (Project Settings → Edge Functions → Secrets) :
-//        SERDIPAY_EMAIL           e-mail du compte app.serdipay.com  (OBLIGATOIRE)
-//        SERDIPAY_PASSWORD        mot de passe de ce compte          (OBLIGATOIRE)
-//        SERDIPAY_WEBHOOK_SECRET  secret partagé de signature       (OBLIGATOIRE)
+//  ⚠️ DÉPLOIEMENT (voir docs/correctif_187_serdipay_webhook_atomique.md)
+//  ---------------------------------------------------------------------
+//   1. SQL : exécuter la migration 187 (après 186).
+//   2. Déployer `serdipay-webhook`, déclarer son URL chez SerdiPay.
+//   3. Déployer `serdipay` avec verify_jwt = true.
+//   4. Secrets : SERDIPAY_EMAIL, SERDIPAY_PASSWORD, SERDIPAY_API_PASSWORD,
+//      SERDIPAY_PIN, SERDIPAY_RELAIS_TOKEN (nouvelle valeur), et — seulement
+//      si SerdiPay l'a documenté — SERDIPAY_WEBHOOK_MODE + en-tête/encodage.
 //      Optionnels : SERDIPAY_BASE_URL, SERDIPAY_PATH_TOKEN,
 //      SERDIPAY_PATH_INITIER, SERDIPAY_PATH_STATUT, SERDIPAY_AUTH_CORPS,
 //      SERDIPAY_CORPS_INITIER, SERDIPAY_TOKEN_URL, SERDIPAY_RETURN_URL,
 //      SERDIPAY_DEVISE.
 //
-//  🧪 DIAGNOSTIC (protégé par l’en-tête `x-relais-token`)
+//  🧪 DIAGNOSTIC (JWT + en-tête `x-relais-token`)
 //        POST /diag-token     → essaie plusieurs corps pour obtenir un jeton
 //        POST /diag-paiement  → appelle payment-merchant avec {} pour faire
 //                               lister par SerdiPay les champs obligatoires
@@ -158,13 +153,16 @@ function identifiantsFournisseur(): boolean {
 // Si SERDIPAY_BASE_URL pointe vers notre relais (ex. https://serdipay.domaine.cd/api),
 // ce jeton prouve au relais que l'appel vient bien de NOUS : sans lui, le
 // relais refuserait de transmettre et ne pourrait pas servir de proxy ouvert
-// vers l'API SerdiPay. Vide = aucun en-tête envoyé (appel direct à SerdiPay).
-// Valeur par défaut = celle inscrite dans relais.php (JETON_RELAIS). Elle est
-// surchargeable par le secret SERDIPAY_RELAIS_TOKEN, mais ce repli évite d'avoir
-// à saisir un secret supplémentaire dans le tableau de bord Supabase.
-const SERDIPAY_RELAIS_TOKEN = (Deno.env.get('SERDIPAY_RELAIS_TOKEN') ??
-  '7ab3fb3dc4781754e5ec8a49a92de09dab1bd9d275ec5f9feb0f7483829cf57e')
-  .trim();
+// vers l'API SerdiPay.
+//
+// ⚠️ SÉCURITÉ (correctif 187) : PLUS AUCUNE VALEUR PAR DÉFAUT. L'ancienne
+//    valeur était écrite en clair dans ce fichier (donc dans le dépôt) et
+//    permettait à quiconque la lisait d'utiliser `/diag-paiement` avec nos
+//    identifiants. Elle doit être RÉVOQUÉE côté relais et remplacée par un
+//    secret Supabase `SERDIPAY_RELAIS_TOKEN`. Vide = aucun en-tête envoyé et
+//    routes de diagnostic refusées (503).
+const SERDIPAY_RELAIS_TOKEN =
+  (Deno.env.get('SERDIPAY_RELAIS_TOKEN') ?? '').trim();
 
 // Routes annoncées par SerdiPay (préfixe `/api` du relais en moins).
 const SERDIPAY_PATH_TOKEN = Deno.env.get('SERDIPAY_PATH_TOKEN') ??
@@ -580,7 +578,7 @@ function construireCorpsInitier(
   nomClient: string,
   repli?: { telephone?: string | null; operateur?: string | null },
 ): Record<string, unknown> {
-  const callback = `${SUPABASE_URL}/functions/v1/${FONCTION}/webhook`;
+  const callback = `${SUPABASE_URL}/functions/v1/serdipay-webhook`;
   const description = `Abonnement Biashara Yangu - ${p.reference}`;
 
   // 🔎 Le téléphone/opérateur viennent normalement de la ligne ouverte en
@@ -795,10 +793,13 @@ function extraireWebhook(payload: unknown): {
   reference: string | null;
   providerReference: string | null;
   montant: number | null;
+  devise: string | null;
   statut: 'paye' | 'echoue' | 'annule' | 'expire' | null;
 } {
   const racine = (payload ?? {}) as Record<string, unknown>;
-  const d = (racine.data ?? racine.transaction ?? racine.payment ??
+  // Certaines routes de statut renvoient `{ data: [ {…} ] }`.
+  const donnees = Array.isArray(racine.data) ? racine.data[0] : racine.data;
+  const d = (donnees ?? racine.transaction ?? racine.payment ??
     racine) as Record<string, unknown>;
 
   const texte = (v: unknown): string | null =>
@@ -823,6 +824,12 @@ function extraireWebhook(payload: unknown): {
   const montant = montantBrut === undefined || montantBrut === null
     ? null
     : Number(montantBrut);
+
+  const deviseBrut = d.currency ?? d.devise ?? d.monnaie ?? racine.currency ??
+    racine.devise;
+  const devise = typeof deviseBrut === 'string' && deviseBrut.trim().length > 0
+    ? deviseBrut.trim()
+    : null;
 
   const statutBrut = normaliserStatut(
     d.status ?? d.statut ?? d.state ?? racine.status ?? racine.statut ??
@@ -850,192 +857,23 @@ function extraireWebhook(payload: unknown): {
     reference,
     providerReference,
     montant: Number.isFinite(montant as number) ? montant : null,
+    devise,
     statut,
   };
 }
 
 // ---------------------------------------------------------------------------
-// 5. SIGNATURE DU WEBHOOK
+// 5. OUTILS DE SONDAGE
 // ---------------------------------------------------------------------------
-
-/**
- * Retrouve la référence interne d'un paiement.
- *  - si la notification la contient, on la prend ;
- *  - sinon on la déduit de la référence fournisseur (`transactionId` SerdiPay,
- *    ex. « SD261030ZQ3UJ ») enregistrée lors de l'initialisation.
- */
-async function referenceDepuisFournisseur(
-  referenceDirecte: string | null,
-  providerReference: string | null,
-): Promise<string | null> {
-  if (referenceDirecte) return referenceDirecte;
-  if (!providerReference) return null;
-  try {
-    const { data } = await clientService()
-      .from('paiements_serdipay')
-      .select('reference')
-      .eq('provider_reference', providerReference)
-      .maybeSingle();
-    const ref = (data as Record<string, unknown> | null)?.reference;
-    return ref ? String(ref) : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * SerdiPay ajoute des FRAIS OPÉRATEUR au montant demandé (ex. 2 300 CDF
- * demandés → 2 366 CDF débités au client). On ne transforme donc jamais un
- * paiement réussi en échec quand le montant reçu est SUPÉRIEUR : on transmet le
- * montant attendu (le contrôle de la base reste actif pour les montants
- * INFÉRIEURS, qui sont bien des anomalies).
- */
-async function montantARecorder(
-  reference: string,
-  montantRecu: number | null,
-): Promise<number | null> {
-  if (montantRecu === null) return null;
-  try {
-    const { data } = await clientService()
-      .from('paiements_serdipay')
-      .select('montant')
-      .eq('reference', reference)
-      .maybeSingle();
-    const attendu = Number((data as Record<string, unknown> | null)?.montant);
-    if (Number.isFinite(attendu) && montantRecu >= attendu) return attendu;
-  } catch {
-    // best-effort : on transmet le montant brut
-  }
-  return montantRecu;
-}
-
-/** HMAC-SHA256 du corps BRUT (jamais du JSON re-sérialisé). */
-async function hmac(secret: string, corps: string): Promise<{
-  hex: string;
-  base64: string;
-}> {
-  const cle = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-
-  const signature = await crypto.subtle.sign(
-    'HMAC',
-    cle,
-    new TextEncoder().encode(corps),
-  );
-
-  const octets = new Uint8Array(signature);
-
-  const hex = Array.from(octets)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-
-  const base64 = btoa(String.fromCharCode(...octets));
-
-  return { hex, base64 };
-}
-
-function egalConstant(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
-function nettoyerSignature(brut: string): string {
-  return brut
-    .trim()
-    .replace(/^["']|["']$/g, '')
-    .replace(/^sha256=/i, '')
-    .replace(/\s+/g, '')
-    .toLowerCase();
-}
-
-/**
- * Vérifie la signature.
- * SerdiPay indique que la clé de signature est soit `api_password`, soit un
- * « Webhook Secret » généré dans le back-office : on essaie donc LES DEUX.
- * Accepte, dans cet ordre :
- *   1. un HMAC-SHA256 du corps (hex ou base64) dans l'en-tête de signature ;
- *   2. un simple jeton partagé dans un EN-TÊTE (`x-serdipay-token` /
- *      `x-webhook-token`, ou l'en-tête `Authorization`) ;
- *   3. le même HMAC calculé en hexadécimal MAJUSCULE ou avec le corps compacté.
- *
- * ⚠️ PAS de secret en paramètre d'URL (`?token=…`) : les URL finissent dans
- *    les journaux des proxys, des CDN et des navigateurs. Un secret dans une
- *    query string est un secret divulgué. Volontairement NON supporté.
- */
-async function signatureValide(
-  req: Request,
-  corps: string,
-): Promise<boolean> {
-  const enTetes = [
-    Deno.env.get('SERDIPAY_SIGNATURE_HEADER') ?? 'x-serdipay-signature',
-    'x-serdipay-signature',
-    'x-signature',
-    'x-webhook-signature',
-    'x-serdipay-webhook-signature',
-  ];
-
-  // Secrets candidats : le secret dédié, puis le mot de passe d'API.
-  const secrets = [SERDIPAY_WEBHOOK_SECRET, SERDIPAY_API_PASSWORD]
-    .map((s) => (s ?? '').trim())
-    .filter((s, i, t) => s.length > 0 && t.indexOf(s) === i);
-
-  for (const secret of secrets) {
-    const { hex, base64 } = await hmac(secret, corps);
-
-    for (const nom of enTetes) {
-      const valeur = req.headers.get(nom);
-      if (!valeur) continue;
-
-      const propre = nettoyerSignature(valeur);
-      if (
-        egalConstant(propre, hex) || egalConstant(propre, base64.toLowerCase())
-      ) {
-        return true;
-      }
-    }
-  }
-
-  // Jeton partagé envoyé tel quel dans un en-tête.
-  const jetons = [
-    req.headers.get('x-serdipay-token'),
-    req.headers.get('x-webhook-token'),
-    jetonPorteur(req),
-  ];
-
-  for (const jeton of jetons) {
-    if (!jeton) continue;
-    for (const secret of secrets) {
-      if (egalConstant(jeton.trim(), secret)) return true;
-    }
-  }
-
-  // Journalisation : indispensable pour aligner l'algorithme de SerdiPay.
-  try {
-    const entetesRecus: Record<string, string> = {};
-    req.headers.forEach((v, k) => {
-      if (/authorization|token|signature|secret|key/i.test(k)) {
-        entetesRecus[k] = v.slice(0, 120);
-      }
-    });
-    console.error('[serdipay][webhook refuse]', JSON.stringify({
-      entetes: entetesRecus,
-      corps: corps.slice(0, 600),
-    }));
-  } catch {
-    // ignore
-  }
-
-  return false;
-}
+//  ⚠️ Correctif 187 : la vérification de signature et le traitement du
+//     webhook ont été DÉPLACÉS dans une fonction dédiée
+//     (`supabase/functions/serdipay-webhook`). Cette fonction-ci peut donc
+//     rester protégée par « Verify JWT » de la passerelle et n'expose plus
+//     aucun point d'entrée public capable de créditer un abonnement.
+//
+//  Le montant transmis à la confirmation vient désormais directement de
+//  l'API SerdiPay (route /statut) : la RPC compare et convertit un surplus
+//  éventuel en jours. Aucun arrondi local ne doit masquer un écart.
 
 // ---------------------------------------------------------------------------
 // 6. AUTHENTIFICATION DES ROUTES PRIVÉES
@@ -1134,7 +972,7 @@ function routePing(): Response {
       statut: SERDIPAY_PATH_STATUT || '(non fournie par SerdiPay)',
     },
     devise: SERDIPAY_DEVISE,
-    webhook: `${SUPABASE_URL}/functions/v1/${FONCTION}/webhook`,
+    webhook: `${SUPABASE_URL}/functions/v1/serdipay-webhook`,
   });
 }
 
@@ -1592,15 +1430,21 @@ async function routeStatut(req: Request): Promise<Response> {
         }
 
         if (infos.statut) {
-          const montantRecu = await montantARecorder(reference, infos.montant);
+          // Correctif 187 : les valeurs viennent de l'API SerdiPay (vérification
+          // serveur-à-serveur), donc `p_verifie_fournisseur = true`. Le montant
+          // réellement débité est transmis tel quel : la RPC refuse un montant
+          // inférieur et convertit un éventuel surplus en jours.
           const { data: confirme } = await clientService().rpc(
             'rpc_serdipay_confirmer',
             {
               p_reference: reference,
               p_statut: infos.statut,
               p_provider_reference: infos.providerReference,
-              p_montant_recu: montantRecu,
+              p_montant_recu: infos.montant,
               p_payload: reponse.data,
+              p_devise_recue: infos.devise,
+              p_verifie_fournisseur: true,
+              p_source: 'sondage',
             },
           );
 
@@ -1620,89 +1464,69 @@ async function routeStatut(req: Request): Promise<Response> {
   return json({ ok: true, paiement });
 }
 
-/** POST /webhook — notification SerdiPay (PUBLIC, signé). */
+/**
+ * POST /webhook — ALIAS de `serdipay-webhook` (correctif 188).
+ *
+ * ⚠️ POURQUOI UN ALIAS ET PAS UNE REDIRECTION
+ *    L'URL `/functions/v1/serdipay/webhook` est DÉJÀ déclarée chez SerdiPay.
+ *    La faire disparaître obligerait à contacter le fournisseur pour changer
+ *    l'URL de rappel. On la conserve donc : elle transmet la requête BRUTE
+ *    (corps + en-têtes, signature comprise) à `serdipay-webhook`, qui applique
+ *    la vérification et la confirmation. Aucun crédit n'est décidé ici.
+ */
 async function routeWebhook(req: Request): Promise<Response> {
-  if (!SERDIPAY_WEBHOOK_SECRET && !SERDIPAY_API_PASSWORD) {
+  if (req.method === 'GET') {
+    return json({
+      ok: true,
+      service: FONCTION,
+      webhook: 'actif',
+      cible: `${SUPABASE_URL}/functions/v1/serdipay-webhook`,
+    });
+  }
+  if (req.method !== 'POST') {
+    return erreur('METHODE_REFUSEE', 'Utilisez POST.', 405);
+  }
+
+  const brut = await req.text();
+
+  // Garde-fou : le webhook cible applique déjà 64 Ko ; on évite de charger
+  // inutilement un corps démesuré avant de le transmettre.
+  if (brut.length > 128 * 1024) {
+    return erreur('CORPS_TROP_GRAND', 'Notification trop volumineuse.', 413);
+  }
+
+  const entetes = new Headers();
+  req.headers.forEach((valeur, nom) => {
+    if (['host', 'content-length', 'connection', 'accept-encoding'].includes(
+      nom.toLowerCase(),
+    )) {
+      return;
+    }
+    try {
+      entetes.set(nom, valeur);
+    } catch {
+      // En-tête non représentable : ignoré.
+    }
+  });
+
+  try {
+    const reponse = await fetch(
+      `${SUPABASE_URL}/functions/v1/serdipay-webhook`,
+      { method: 'POST', headers: entetes, body: brut },
+    );
+    const texte = await reponse.text();
+    return new Response(texte, {
+      status: reponse.status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  } catch {
+    // Erreur technique : on répond 503 pour que SerdiPay rejoue.
     return erreur(
-      'WEBHOOK_NON_CONFIGURE',
-      'Secret de signature absent : définissez SERDIPAY_WEBHOOK_SECRET ' +
-        '(ou SERDIPAY_API_PASSWORD, utilisé par SerdiPay).',
+      'WEBHOOK_INJOIGNABLE',
+      'Le service de webhook est momentanément indisponible.',
       503,
     );
   }
-
-  // Corps BRUT obligatoire pour le HMAC.
-  const brut = await req.text();
-
-  if (!(await signatureValide(req, brut))) {
-    return erreur(
-      'SIGNATURE_INVALIDE',
-      "Signature du webhook absente ou incorrecte : appel refusé.",
-      401,
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = JSON.parse(brut);
-  } catch {
-    return erreur('CORPS_INVALIDE', 'Corps JSON invalide.', 400);
-  }
-
-  const infos = extraireWebhook(payload);
-
-  // La notification ne contient pas forcément notre référence : on la retrouve
-  // grâce au `transactionId` renvoyé à l'initialisation.
-  const reference = await referenceDepuisFournisseur(
-    infos.reference,
-    infos.providerReference,
-  );
-
-  if (!reference) {
-    // On répond 200 pour ne pas déclencher de tempête de réessais.
-    return json({
-      ok: true,
-      ignore: true,
-      motif: 'Référence interne absente du webhook.',
-    });
-  }
-
-  if (!infos.statut) {
-    return json({
-      ok: true,
-      ignore: true,
-      motif: 'Statut non reconnu : aucun crédit effectué.',
-    });
-  }
-
-  const montantRecu = await montantARecorder(reference, infos.montant);
-
-  const { data, error } = await clientService().rpc('rpc_serdipay_confirmer', {
-    p_reference: reference,
-    p_statut: infos.statut,
-    p_provider_reference: infos.providerReference,
-    p_montant_recu: montantRecu,
-    p_payload: payload,
-  });
-
-  if (error) {
-    const t = traduireErreurBase(error.message ?? '');
-
-    // Référence inconnue : on acquitte (ce n'est pas notre trafic).
-    if (t.code === 'REFERENCE_INCONNUE') {
-      return json({ ok: true, ignore: true, motif: 'Référence inconnue.' });
-    }
-
-    // MONTANT_INCORRECT : le paiement est déjà passé en `echoue` en base.
-    if (t.code === 'MONTANT_INCORRECT') {
-      return erreur(t.code, t.message, 422);
-    }
-
-    // Toute autre erreur : 500 pour que le fournisseur REJOUE.
-    return erreur(t.code, t.message, 500);
-  }
-
-  return json({ ok: true, resultat: data });
 }
 
 // ---------------------------------------------------------------------------
@@ -1723,9 +1547,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     if (chemin === '/webhook') {
-      // GET = vérification d'URL par le fournisseur (certains le font).
+      // Correctif 188 : cette URL reste l'alias public de `serdipay-webhook`.
+      // Le POST est transmis tel quel ; aucun crédit n'est décidé ici.
       if (req.method === 'GET') {
-        return json({ ok: true, service: FONCTION, webhook: 'actif' });
+        return json({
+          ok: true,
+          service: FONCTION,
+          webhook: 'actif',
+          cible: `${SUPABASE_URL}/functions/v1/serdipay-webhook`,
+        });
       }
       if (req.method === 'POST') return await routeWebhook(req);
       return erreur('METHODE_REFUSEE', 'Utilisez POST.', 405);
