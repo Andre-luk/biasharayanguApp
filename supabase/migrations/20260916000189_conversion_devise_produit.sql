@@ -130,8 +130,17 @@ revoke all on function public.devise_de_travail(uuid) from public, anon;
 grant execute on function public.devise_de_travail(uuid) to authenticated;
 
 
+-- ⚠️ Les prix de la base sont en `real` (`produits.prix_vente`, `prix_achat`,
+--    `conditionnements.prix_vente`) et PostgreSQL n'applique PAS la conversion
+--    implicite real → numeric dans un appel de fonction : sans le paramètre
+--    `double precision` ci-dessous, tout appel répondait
+--    « function public.montant_en_devise_entreprise(real, text, uuid) does
+--    not exist ». `numeric` reste accepté (conversion implicite vers float8).
+--    On supprime l'ancienne signature pour ne pas laisser deux surcharges.
+drop function if exists public.montant_en_devise_entreprise(numeric, text, uuid);
+
 create or replace function public.montant_en_devise_entreprise(
-  p_montant numeric,
+  p_montant double precision,
   p_devise  text,
   p_espace  uuid
 )
@@ -164,9 +173,9 @@ begin
   end if;
 
   if v_source = 'USD' and v_cible = 'CDF' then
-    v_res := p_montant * v_taux;
+    v_res := p_montant::numeric * v_taux;
   elsif v_source = 'CDF' and v_cible = 'USD' then
-    v_res := p_montant / v_taux;
+    v_res := p_montant::numeric / v_taux;
   else
     -- Devise inconnue : on ne devine pas, on laisse le montant tel quel.
     return round(coalesce(p_montant, 0)::numeric, 2);
@@ -180,11 +189,11 @@ begin
 end;
 $$;
 
-comment on function public.montant_en_devise_entreprise(numeric, text, uuid) is
+comment on function public.montant_en_devise_entreprise(double precision, text, uuid) is
   'Module 29 — convertit un montant exprimé dans la devise d''un ARTICLE vers la devise de travail de l''entreprise (taux du jour).';
 
-revoke all on function public.montant_en_devise_entreprise(numeric, text, uuid) from public, anon;
-grant execute on function public.montant_en_devise_entreprise(numeric, text, uuid) to authenticated;
+revoke all on function public.montant_en_devise_entreprise(double precision, text, uuid) from public, anon;
+grant execute on function public.montant_en_devise_entreprise(double precision, text, uuid) to authenticated;
 
 -- ============================================================================
 --  boutique_parametres_vente_lire — version corrigée (droits du propriétaire)
