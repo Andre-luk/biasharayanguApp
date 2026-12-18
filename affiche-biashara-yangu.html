@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Biashara Yangu — Affiche recrutement Gestionnaire / Responsable Commercial (A4 · 4 × A6)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --navy: #0f172a;
+      --navy-soft: #1e293b;
+      --white: #ffffff;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --slate: #64748b;
+      --slate-light: #e2e8f0;
+      --cut: #94a3b8;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #cbd5e1;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      color: var(--navy);
+      display: flex;
+      justify-content: center;
+      padding: 18px 0 32px;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* ============================================================
+       FEUILLE A4 — 210mm × 297mm, grille 2×2 de mini-affiches A6
+       ============================================================ */
+    .a4-sheet {
+      width: 210mm;
+      height: 297mm;
+      margin: 0;
+      background: var(--white);
+      overflow: hidden;
+      box-shadow: 0 18px 45px rgba(15, 23, 42, 0.22);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+    }
+
+    /* ============================================================
+       MINI-AFFICHE A6 — 105mm × 148.5mm
+       ============================================================ */
+    .poster {
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--white);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      color: var(--navy);
+      /* Repères de découpe au massicot */
+      border-right: 1px dashed var(--cut);
+      border-bottom: 1px dashed var(--cut);
+    }
+    .poster:nth-child(2n) { border-right: 0; }
+    .poster:nth-child(n + 3) { border-bottom: 0; }
+
+    /* Liseré supérieur bicolore */
+    .poster-accent {
+      height: 1.6mm;
+      flex: none;
+      background: linear-gradient(90deg, var(--emerald) 0%, var(--emerald) 58%, var(--amber) 58%, var(--amber) 100%);
+    }
+
+    .poster-inner {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 2.8mm 4.6mm 2.4mm;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---------------- EN-TÊTE ---------------- */
+    .p-header {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      gap: 1.3mm;
+      margin-bottom: 2.2mm;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 1.8mm;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 7.2mm;
+      height: 7.2mm;
+      border-radius: 1.9mm;
+      background: var(--navy);
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .brand-mark svg { width: 4.4mm; height: 4.4mm; }
+    .brand-name {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      font-weight: 800;
+      font-size: 11pt;
+      line-height: 1.02;
+      letter-spacing: 0.015em;
+      color: var(--navy);
+    }
+    .brand-sub {
+      font-size: 7.5pt;
+      font-weight: 500;
+      line-height: 1.15;
+      color: var(--slate);
+      margin-top: 0.35mm;
+    }
+    .badge {
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      gap: 1mm;
+      background: var(--amber);
+      color: var(--navy);
+      font-weight: 700;
+      font-size: 7.5pt;
+      line-height: 1;
+      letter-spacing: 0.035em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      padding: 1.25mm 2.4mm 1.25mm 2mm;
+      border-radius: 99mm;
+    }
+    .badge::before {
+      content: "";
+      width: 1.5mm;
+      height: 1.5mm;
+      border-radius: 50%;
+      background: var(--navy);
+      flex: none;
+    }
+
+    /* ---------------- PHOTO ---------------- */
+    .p-photo {
+      flex: none;
+      position: relative;
+      width: 100%;
+      height: 35mm;
+      margin: 0;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #e2e8f0;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+    }
+    .p-photo img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      object-position: center 42%;
+    }
+    .photo-chip {
+      position: absolute;
+      left: 1.6mm;
+      bottom: 1.6mm;
+      display: inline-flex;
+      align-items: center;
+      gap: 1mm;
+      background: rgba(15, 23, 42, 0.86);
+      color: var(--white);
+      font-size: 7.5pt;
+      font-weight: 600;
+      line-height: 1;
+      padding: 1mm 1.8mm;
+      border-radius: 99mm;
+      white-space: nowrap;
+    }
+    .photo-chip::before {
+      content: "";
+      width: 1.4mm;
+      height: 1.4mm;
+      border-radius: 50%;
+      background: var(--emerald);
+      flex: none;
+    }
+
+    /* ---------------- TITRE / SOUS-TITRE ---------------- */
+    .p-title {
+      flex: none;
+      margin: 2.4mm 0 0;
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      font-weight: 800;
+      font-size: 12.5pt;
+      line-height: 1.13;
+      letter-spacing: -0.01em;
+      color: var(--navy);
+    }
+    .p-title .hl {
+      color: var(--emerald);
+    }
+    .p-subtitle {
+      flex: none;
+      margin: 1.6mm 0 0;
+      font-size: 7.5pt;
+      font-weight: 500;
+      line-height: 1.32;
+      color: #475569;
+    }
+
+    /* ---------------- 3 ARGUMENTS CLÉS ---------------- */
+    .p-args {
+      flex: 1 1 auto;
+      min-height: 0;
+      list-style: none;
+      margin: 2.4mm 0 0;
+      padding: 2.1mm 0 0;
+      border-top: 1px solid var(--slate-light);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1.8mm;
+    }
+    .p-args li {
+      display: flex;
+      align-items: flex-start;
+      gap: 2mm;
+      min-height: 0;
+    }
+    .arg-icon {
+      width: 6.2mm;
+      height: 6.2mm;
+      border-radius: 1.6mm;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .arg-icon svg { width: 3.7mm; height: 3.7mm; }
+    .arg-icon.is-emerald { background: var(--emerald); color: var(--white); }
+    .arg-icon.is-amber { background: var(--amber); color: var(--navy); }
+    .arg-icon.is-navy { background: var(--navy); color: var(--emerald); }
+    .arg-text { min-width: 0; }
+    .arg-title {
+      font-size: 8pt;
+      font-weight: 700;
+      line-height: 1.2;
+      color: var(--navy);
+      margin: 0;
+    }
+    .arg-desc {
+      font-size: 7.5pt;
+      font-weight: 400;
+      line-height: 1.28;
+      color: #475569;
+      margin: 0.4mm 0 0;
+    }
+
+    /* ---------------- PIED DE PAGE ---------------- */
+    .p-footer {
+      flex: none;
+      background: var(--navy);
+      color: var(--white);
+      padding: 2.4mm 4mm;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 2.4mm;
+    }
+    .f-contact {
+      display: flex;
+      flex-direction: column;
+      gap: 1.25mm;
+      min-width: 0;
+    }
+    .f-line {
+      display: flex;
+      align-items: center;
+      gap: 1.6mm;
+      font-size: 7.5pt;
+      line-height: 1.15;
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+    .f-line svg { width: 3.1mm; height: 3.1mm; flex: none; }
+    .f-line .ic-green { color: var(--emerald); }
+    .f-line .ic-amber { color: var(--amber); }
+    .f-phone {
+      font-size: 9pt;
+      font-weight: 700;
+      color: var(--white);
+    }
+    .f-phone svg { width: 3.5mm; height: 3.5mm; }
+    .f-web { font-weight: 600; color: var(--white); }
+    .f-cta { color: var(--amber); font-weight: 700; }
+
+    .qr-box {
+      width: 16mm;
+      height: 16mm;
+      flex: none;
+      background: var(--white);
+      border-radius: 1.6mm;
+      padding: 1.1mm;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5mm;
+      color: var(--navy);
+    }
+    .qr-svg {
+      width: 11mm;
+      height: 11mm;
+      display: block;
+      flex: none;
+      shape-rendering: crispEdges;
+    }
+    .qr-label {
+      font-size: 7.5pt;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: 0.01em;
+      color: var(--navy);
+    }
+
+    /* ============================================================
+       IMPRESSION — A4 portrait, sans marge, couleurs exactes
+       ============================================================ */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+
+      *, *::before, *::after {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+        color-adjust: exact !important;
+      }
+
+      html, body {
+        width: 210mm;
+        height: 297mm;
+        margin: 0;
+        padding: 0;
+        background: var(--white);
+        overflow: hidden;
+        display: block;
+      }
+
+      .a4-sheet {
+        width: 210mm;
+        height: 297mm;
+        margin: 0;
+        box-shadow: none;
+        overflow: hidden;
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Modèle d'une mini-affiche A6 — dupliqué 4 fois par le script -->
+  <template id="poster-template">
+    <article class="poster">
+      <div class="poster-accent" aria-hidden="true"></div>
+
+      <div class="poster-inner">
+        <!-- EN-TÊTE -->
+        <header class="p-header">
+          <div class="brand-row">
+            <div class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="4" y="12" width="3.4" height="8" rx="1" fill="#10b981"/>
+                <rect x="10.3" y="8" width="3.4" height="12" rx="1" fill="#ffffff"/>
+                <rect x="16.6" y="4" width="3.4" height="16" rx="1" fill="#f59e0b"/>
+              </svg>
+            </div>
+            <div class="brand-text">
+              <div class="brand-name">BIASHARA YANGU</div>
+              <div class="brand-sub">par Biashara Group • Lubumbashi</div>
+            </div>
+          </div>
+          <div class="badge">Gestion de commerce • 7 jours d'essai gratuit</div>
+        </header>
+
+        <!-- VISUEL -->
+        <figure class="p-photo">
+          <img src="Photos affiches/pexels-mizunokozuki-13735965.jpg"
+               alt="Gérant de commerce au comptoir de sa boutique équipé d'un terminal de vente" />
+          <figcaption class="photo-chip">Fonctionne même sans connexion Internet</figcaption>
+        </figure>
+
+        <!-- TITRE / SOUS-TITRE -->
+        <h1 class="p-title">
+          Arrêtez les pertes de stock et <span class="hl">contrôlez votre caisse</span> en temps réel
+        </h1>
+        <p class="p-subtitle">
+          L'application simple et rapide pour gérer votre boutique, pharmacie, dépôt, restaurant, boulangerie ou hôtel.
+        </p>
+
+        <!-- 3 ARGUMENTS CLÉS -->
+        <ul class="p-args">
+          <li>
+            <span class="arg-icon is-emerald" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </span>
+            <div class="arg-text">
+              <p class="arg-title">Zéro vol, zéro oubli</p>
+              <p class="arg-desc">Chaque vente, dépense et crédit client est enregistré automatiquement.</p>
+            </div>
+          </li>
+          <li>
+            <span class="arg-icon is-amber" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7.5" height="7.5" rx="1.4"/>
+                <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.4"/>
+                <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.4"/>
+                <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.4"/>
+              </svg>
+            </span>
+            <div class="arg-text">
+              <p class="arg-title">Suivi à distance</p>
+              <p class="arg-desc">Consultez votre chiffre d'affaires et vos bénéfices depuis votre téléphone.</p>
+            </div>
+          </li>
+          <li>
+            <span class="arg-icon is-navy" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 17l6-6 4 4 8-8"/>
+                <path d="M15 7h6v6"/>
+              </svg>
+            </span>
+            <div class="arg-text">
+              <p class="arg-title">Démonstration gratuite</p>
+              <p class="arg-desc">Notre équipe vient installer et configurer l'application dans votre commerce.</p>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <!-- PIED DE PAGE -->
+      <footer class="p-footer">
+        <div class="f-contact">
+          <div class="f-line f-cta">
+            <span>Demandez une démo gratuite :</span>
+          </div>
+          <div class="f-line f-phone">
+            <svg class="ic-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.3-1.1L3 20l1.2-4.8A8.5 8.5 0 1 1 21 11.5z"/>
+              <path d="M8.7 8.6c.3-.1.7 0 .9.3l.9 1.5c.2.3.1.7-.1.9l-.5.5c.5 1 1.3 1.8 2.3 2.3l.5-.5c.2-.2.6-.3.9-.1l1.5.9c.3.2.4.6.3.9-.4 1-1.5 1.5-2.6 1.2-3-.8-5.3-3.1-6.1-6.1-.3-1.1.2-2.2 1.2-2.6z" fill="currentColor" stroke="none"/>
+            </svg>
+            <span>WhatsApp : +243 974 084 668</span>
+          </div>
+          <div class="f-line">
+            <svg class="ic-amber" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M3 12h18M12 3c2.7 2.5 4 5.5 4 9s-1.3 6.5-4 9c-2.7-2.5-4-5.5-4-9s1.3-6.5 4-9z"/>
+            </svg>
+            <span class="f-web">biasharagroup.com</span>
+          </div>
+          <div class="f-line">
+            <svg class="ic-green" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"/>
+              <circle cx="12" cy="10" r="2.6"/>
+            </svg>
+            <span>Lubumbashi, RDC</span>
+          </div>
+        </div>
+
+        <div class="qr-box" aria-label="QR Code WhatsApp / Démo">
+          <svg class="qr-svg" viewBox="0 0 25 25" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR code WhatsApp Biashara Yangu"></svg>
+          <span class="qr-label">WhatsApp</span>
+        </div>
+      </footer>
+    </article>
+  </template>
+
+  <main class="a4-sheet" aria-label="Planche A4 de 4 affiches Biashara Yangu">
+    <!-- Les 4 mini-affiches sont injectées ici par le script -->
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* Matrice QR (25×25) — https://wa.me/243974084668 */
+      var QR_MATRIX = [
+        '1111111010011001001111111',
+        '1000001001100110101000001',
+        '1011101000100010101011101',
+        '1011101010111101001011101',
+        '1011101010111101001011101',
+        '1000001011111000001000001',
+        '1111111010101010101111111',
+        '0000000011100011000000000',
+        '1000101111000010111111001',
+        '1111110110111101000011010',
+        '1111111010000011110111100',
+        '1010010111110000100100110',
+        '1110001010011010101001111',
+        '1001110110101101000010010',
+        '0000001011110001001111100',
+        '0010010011010000011110110',
+        '1111011010110011111111100',
+        '0000000011011000100010000',
+        '1111111010110000101010000',
+        '1000001000101001100011111',
+        '1011101011000010111111100',
+        '1011101001011101011100111',
+        '1011101001010010111001010',
+        '1000001001101001001111110',
+        '1111111011100011011000111'
+      ];
+
+      function buildQrPath() {
+        var d = '';
+        for (var y = 0; y < QR_MATRIX.length; y++) {
+          var row = QR_MATRIX[y];
+          for (var x = 0; x < row.length; x++) {
+            if (row.charAt(x) === '1') {
+              d += 'M' + x + ' ' + y + 'h1v1h-1z';
+            }
+          }
+        }
+        return d;
+      }
+
+      function fillQrCodes(root) {
+        var pathData = buildQrPath();
+        var svgs = root.querySelectorAll('.qr-svg');
+        for (var i = 0; i < svgs.length; i++) {
+          var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('d', pathData);
+          path.setAttribute('fill', '#0f172a');
+          svgs[i].appendChild(path);
+        }
+      }
+
+      function renderPosters() {
+        var template = document.getElementById('poster-template');
+        var sheet = document.querySelector('.a4-sheet');
+        if (!template || !sheet) return;
+
+        var fragment = document.createDocumentFragment();
+        for (var i = 0; i < 4; i++) {
+          fragment.appendChild(template.content.cloneNode(true));
+        }
+        sheet.innerHTML = '';
+        sheet.appendChild(fragment);
+        fillQrCodes(sheet);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', renderPosters);
+      } else {
+        renderPosters();
+      }
+
+      /* Ouvre la boîte d'impression (Ctrl+P) avec le bon format A4 */
+      window.addEventListener('keydown', function (event) {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p') {
+          // Laisse le navigateur gérer l'impression : le CSS @page A4 est déjà prêt.
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
