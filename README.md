@@ -53,7 +53,7 @@ lib/
   ui/                  → mise en page adaptative (contenu centré sur ordinateur)
   widgets/             → composants partagés (puces de statut, dialogues…)
   db_helper.dart       → base SQLite locale (repli hors ligne)
-supabase/migrations/   → 187 migrations SQL idempotentes (0000 → 0190)
+supabase/migrations/   → 188 migrations SQL idempotentes (0000 → 0191)
                         (aucune 0178 : le correctif 178 est purement client)
 test/                  → tests purs (modèles, permissions, rapports, modules,
                           devises, factures d'abonnement, quotas IA, codes de
@@ -294,6 +294,19 @@ L'URL et la clé publique `anon` sont déclarées dans `lib/main.dart`
               ouvertes à 10 %, listes limitées au propriétaire, cadeaux
               désactivés) avec `on conflict do nothing` : il ne modifie jamais
               un réglage déjà personnalisé dans l'application.
+0191          CORRECTIF 191 — FACTURE SANS ADRESSE EN DOUBLE + FORMAT A5 :
+              l'adresse du haut de facture affichait « 57, Mwepu, 57, Mwepu,
+              N°57, Avenue Mwepu… » parce que `etablissement_fiche` renvoyait
+              une adresse RECOMPOSÉE que le formulaire réenregistrait à chaque
+              passage. La fiche renvoie maintenant le texte libre du commerçant
+              (`adresse`) ET une ligne propre prête à imprimer
+              (`adresse_ligne` : n°, avenue, repère — chaque morceau une seule
+              fois) ; la colonne `espaces.telephone` est créée si absente et
+              l'enregistrement la recopie dans `telephone_public`. Les numéros
+              multiples (« +243 978461459, +243 992321607 ») s'affichent sur
+              une ligne « Tél : … ». Côté application : impression au choix A4
+              ou A5 (gabarit, colonnes et polices adaptés), et adresse
+              dédoublonnée même sur les fiches déjà polluées.
 ```
 
 **Correctif 178** — isolation des sessions (client uniquement, aucune

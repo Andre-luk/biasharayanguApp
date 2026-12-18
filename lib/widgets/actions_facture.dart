@@ -66,6 +66,40 @@ class _FeuilleActionsState extends State<_FeuilleActions> {
     });
   }
 
+  /// 🖨️ Demande le format de papier (A4 standard ou A5 demi-page) puis imprime.
+  Future<void> _imprimer() async {
+    final FormatFacture? format = await showDialog<FormatFacture>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Format d\'impression'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: const Text('A4 — standard'),
+              subtitle: const Text('21 × 29,7 cm'),
+              onTap: () => Navigator.of(ctx).pop(FormatFacture.a4),
+            ),
+            ListTile(
+              leading: const Icon(Icons.receipt_outlined),
+              title: const Text('A5 — demi-page'),
+              subtitle: const Text('14,8 × 21 cm, économique'),
+              onTap: () => Navigator.of(ctx).pop(FormatFacture.a5),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (format == null || !mounted) return;
+    await _executer(
+      () => FactureVenteService.instance.imprimer(widget.facture,
+          format: format),
+      'Impression ${format.libelle} lancée.',
+      'Impression indisponible sur cet appareil.',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -166,15 +200,9 @@ class _FeuilleActionsState extends State<_FeuilleActions> {
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: _enCours
-                  ? null
-                  : () => _executer(
-                        () => FactureVenteService.instance.imprimer(f),
-                        'Impression lancée.',
-                        'Impression indisponible sur cet appareil.',
-                      ),
+              onPressed: _enCours ? null : _imprimer,
               icon: const Icon(Icons.print_rounded),
-              label: const Text('IMPRIMER'),
+              label: const Text('IMPRIMER (A4 ou A5)'),
             ),
             // 🖥️ Ordinateur : le PDF est enregistré, mais on n'ouvre JAMAIS le
             // fichier tout seul (message « aucune application associée » sous

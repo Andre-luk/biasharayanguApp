@@ -43,6 +43,17 @@ enum StatutFacture {
   final PdfColor couleur;
 }
 
+/// Format de papier proposé à l'impression de la facture.
+enum FormatFacture {
+  a4('A4', '21 × 29,7 cm — standard'),
+  a5('A5', '14,8 × 21 cm — demi-page, économique');
+
+  const FormatFacture(this.libelle, this.description);
+
+  final String libelle;
+  final String description;
+}
+
 /// Une ligne facturée (ou offerte).
 class LigneFacture {
   const LigneFacture({
@@ -144,7 +155,52 @@ class DonneesFacture {
   }
 }
 
-/// Génère et partage les factures de vente (A4).
+/// Toutes les mesures du document viennent d'ici : A4 garde la mise en page
+/// historique, A5 resserre tout pour que la facture tienne sur UNE demi-page
+/// sans rien perdre (en-tête complet, articles, totaux, mentions, pied).
+class _Gabarit {
+  const _Gabarit(this.format);
+
+  final FormatFacture format;
+
+  bool get a5 => format == FormatFacture.a5;
+
+  PdfPageFormat get page => a5 ? PdfPageFormat.a5 : PdfPageFormat.a4;
+
+  pw.EdgeInsets get marges => a5
+      ? const pw.EdgeInsets.fromLTRB(22, 20, 22, 28)
+      : const pw.EdgeInsets.fromLTRB(38, 34, 38, 46);
+
+  // En-tête
+  double get logo => a5 ? 38 : 54;
+  double get nomEtablissement => a5 ? 10 : 14;
+  double get titreDocument => a5 ? 17 : 26;
+  double get numeroDocument => a5 ? 8.5 : 11;
+
+  // Textes
+  double get normal => a5 ? 7 : 8.5;
+  double get petit => a5 ? 6.2 : 7.5;
+  double get legal => a5 ? 6.4 : 8;
+  double get sousTitre => a5 ? 7.2 : 10;
+  double get total => a5 ? 8.8 : 9.5;
+
+  // Tableau
+  double get colQte => a5 ? 28 : 46;
+  double get colUnite => a5 ? 40 : 54;
+  double get colPrix => a5 ? 56 : 74;
+  double get colTotal => a5 ? 62 : 82;
+  double get celluleV => a5 ? 3.2 : 5;
+  double get celluleH => a5 ? 4 : 6;
+
+  // Espacements
+  double get espace1 => a5 ? 8 : 18;
+  double get espace2 => a5 ? 8 : 12;
+  double get espace3 => a5 ? 8 : 14;
+  double get boite => a5 ? 7 : 10;
+  double get entreColonnes => a5 ? 8 : 16;
+}
+
+/// Génère et partage les factures de vente (A4 ou A5).
 ///
 /// Singleton : `FactureVenteService.instance`.
 class FactureVenteService {
@@ -187,9 +243,16 @@ class FactureVenteService {
   // CONSTRUCTION DU DOCUMENT
   // ---------------------------------------------------------------------------
 
-  /// Construit le PDF (A4). Une seule fonction de mise en page pour toute
-  /// l'application : caisse, New Sale, historique.
-  Future<Uint8List> construire(DonneesFacture d) async {
+  /// Construit le PDF de la facture.
+  ///
+  /// [format] : A4 (standard, par défaut) ou A5 (demi-page). Dans les deux
+  /// cas la mise en page contient TOUTES les informations : identité complète
+  /// de l'établissement, client, articles, totaux, cadeaux, mentions légales.
+  Future<Uint8List> construire(
+    DonneesFacture d, {
+    FormatFacture format = FormatFacture.a4,
+  }) async {
+    final _Gabarit g = _Gabarit(format);
     final pw.Document document = pw.Document(
       title: 'Facture ${d.numero}',
       author: d.etablissement.nomAffiche,
@@ -210,20 +273,20 @@ class FactureVenteService {
     document.addPage(
       pw.MultiPage(
         theme: theme,
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.fromLTRB(38, 34, 38, 46),
-        footer: (pw.Context context) => _piedDePage(context, d),
+        pageFormat: g.page,
+        margin: g.marges,
+        footer: (pw.Context context) => _piedDePage(context, d, g),
         build: (pw.Context context) => <pw.Widget>[
-          _entete(d, logo),
-          pw.SizedBox(height: 18),
-          _blocParties(d),
-          pw.SizedBox(height: 18),
-          _tableau(d),
-          pw.SizedBox(height: 14),
-          _recapitulatif(d),
+          _entete(d, logo, g),
+          pw.SizedBox(height: g.espace1),
+          _blocParties(d, g),
+          pw.SizedBox(height: g.espace1),
+          _tableau(d, g),
+          pw.SizedBox(height: g.espace3),
+          _recapitulatif(d, g),
           if (d.cadeaux.isNotEmpty) ...<pw.Widget>[
-            pw.SizedBox(height: 12),
-            _blocCadeaux(d),
+            pw.SizedBox(height: g.espace2),
+            _blocCadeaux(d, g),
           ],
         ],
       ),
@@ -236,21 +299,33 @@ class FactureVenteService {
   // EN-TÊTE
   // ---------------------------------------------------------------------------
 
-  pw.Widget _entete(DonneesFacture d, pw.MemoryImage? logo) {
+  pw.TextStyle _styleDetail(_Gabarit g) =>
+      pw.TextStyle(fontSize: g.normal, color: PdfColors.grey700);
+
+  pw.Widget _entete(DonneesFacture d, pw.MemoryImage? logo, _Gabarit g) {
+    final Etablissement e = d.etablissement;
+    final String? tel = e.ligneTelephone;
+    final String email = (e.email ?? '').trim();
+    final List<String> mentions = <String>[
+      if ((e.rccm ?? '').trim().isNotEmpty) 'RCCM : ${e.rccm!.trim()}',
+      if ((e.idNational ?? '').trim().isNotEmpty)
+        'ID national : ${e.idNational!.trim()}',
+    ];
+
     return pw.Column(
       children: <pw.Widget>[
         pw.Row(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: <pw.Widget>[
-            // Bloc établissement
+            // ------------------------------------- Bloc établissement (GAUCHE)
             pw.Expanded(
               child: pw.Row(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: <pw.Widget>[
                   if (logo != null) ...<pw.Widget>[
                     pw.Container(
-                      width: 54,
-                      height: 54,
+                      width: g.logo,
+                      height: g.logo,
                       padding: const pw.EdgeInsets.all(2),
                       decoration: pw.BoxDecoration(
                         borderRadius: pw.BorderRadius.circular(4),
@@ -258,50 +333,37 @@ class FactureVenteService {
                       ),
                       child: pw.Image(logo, fit: pw.BoxFit.contain),
                     ),
-                    pw.SizedBox(width: 12),
+                    pw.SizedBox(width: g.a5 ? 7 : 12),
                   ],
                   pw.Expanded(
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: <pw.Widget>[
                         pw.Text(
-                          d.etablissement.nomAffiche.toUpperCase(),
+                          e.nomAffiche.toUpperCase(),
                           style: pw.TextStyle(
-                            fontSize: 14,
+                            fontSize: g.nomEtablissement,
                             fontWeight: pw.FontWeight.bold,
                             color: _marine,
                           ),
                         ),
-                        pw.SizedBox(height: 3),
-                        ...d.etablissement.lignesAdresse.map(
-                          (String ligne) => pw.Text(
-                            ligne,
-                            style: const pw.TextStyle(
-                                fontSize: 8.5, color: PdfColors.grey700),
-                          ),
+                        pw.SizedBox(height: g.a5 ? 2 : 3),
+                        // Téléphone(s) — plusieurs numéros possibles.
+                        if (tel != null)
+                          pw.Text(tel, style: _styleDetail(g)),
+                        if (email.isNotEmpty)
+                          pw.Text('E-mail : $email',
+                              style: _styleDetail(g)),
+                        // Adresse : rue nettoyée puis ville-pays.
+                        ...e.lignesAdresse.map(
+                          (String ligne) =>
+                              pw.Text(ligne, style: _styleDetail(g)),
                         ),
-                        if (d.etablissement.telephone != null)
-                          pw.Text(
-                            'Tél. ${d.etablissement.telephone}',
-                            style: const pw.TextStyle(
-                                fontSize: 8.5, color: PdfColors.grey700),
-                          ),
-                        if (d.etablissement.email != null)
-                          pw.Text(
-                            d.etablissement.email!,
-                            style: const pw.TextStyle(
-                                fontSize: 8.5, color: PdfColors.grey700),
-                          ),
                         // Mentions légales : UNIQUEMENT si renseignées.
-                        if (d.etablissement.rccm != null)
+                        if (mentions.isNotEmpty)
                           pw.Text(
-                            'RCCM : ${d.etablissement.rccm}',
-                            style: const pw.TextStyle(fontSize: 8),
-                          ),
-                        if (d.etablissement.idNational != null)
-                          pw.Text(
-                            'ID national : ${d.etablissement.idNational}',
-                            style: const pw.TextStyle(fontSize: 8),
+                            mentions.join('  ·  '),
+                            style: pw.TextStyle(fontSize: g.legal),
                           ),
                       ],
                     ),
@@ -309,38 +371,40 @@ class FactureVenteService {
                 ],
               ),
             ),
-            pw.SizedBox(width: 16),
-            // Bloc titre
+            pw.SizedBox(width: g.entreColonnes),
+            // ---------------------------------------- Bloc titre (DROITE)
             pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: <pw.Widget>[
                 pw.Text(
                   'FACTURE',
                   style: pw.TextStyle(
-                    fontSize: 26,
+                    fontSize: g.titreDocument,
                     fontWeight: pw.FontWeight.bold,
                     color: _marine,
-                    letterSpacing: 1.2,
+                    letterSpacing: g.a5 ? 0.8 : 1.2,
                   ),
                 ),
-                pw.Container(width: 62, height: 3, color: _orange),
-                pw.SizedBox(height: 6),
+                pw.Container(
+                    width: g.a5 ? 40 : 62,
+                    height: g.a5 ? 2 : 3,
+                    color: _orange),
+                pw.SizedBox(height: g.a5 ? 4 : 6),
                 pw.Text(
                   d.numero,
                   style: pw.TextStyle(
-                    fontSize: 11,
+                    fontSize: g.numeroDocument,
                     fontWeight: pw.FontWeight.bold,
                   ),
                 ),
                 pw.Text(
                   DateFormat('dd/MM/yyyy  HH:mm').format(d.date),
-                  style: const pw.TextStyle(
-                      fontSize: 8.5, color: PdfColors.grey700),
+                  style: _styleDetail(g),
                 ),
-                pw.SizedBox(height: 6),
+                pw.SizedBox(height: g.a5 ? 4 : 6),
                 pw.Container(
-                  padding:
-                      const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: pw.EdgeInsets.symmetric(
+                      horizontal: g.a5 ? 6 : 8, vertical: g.a5 ? 2 : 3),
                   decoration: pw.BoxDecoration(
                     color: d.statut.couleur,
                     borderRadius: pw.BorderRadius.circular(10),
@@ -349,7 +413,7 @@ class FactureVenteService {
                     d.statut.libelle.toUpperCase(),
                     style: pw.TextStyle(
                       color: PdfColors.white,
-                      fontSize: 7.5,
+                      fontSize: g.petit,
                       fontWeight: pw.FontWeight.bold,
                     ),
                   ),
@@ -358,8 +422,8 @@ class FactureVenteService {
             ),
           ],
         ),
-        pw.SizedBox(height: 12),
-        pw.Container(height: 1.2, color: _marine),
+        pw.SizedBox(height: g.espace2),
+        pw.Container(height: g.a5 ? 1 : 1.2, color: _marine),
       ],
     );
   }
@@ -368,7 +432,7 @@ class FactureVenteService {
   // CLIENT
   // ---------------------------------------------------------------------------
 
-  pw.Widget _blocParties(DonneesFacture d) {
+  pw.Widget _blocParties(DonneesFacture d, _Gabarit g) {
     final bool aClient = (d.clientNom ?? '').trim().isNotEmpty ||
         (d.clientTelephone ?? '').trim().isNotEmpty ||
         (d.clientAdresse ?? '').trim().isNotEmpty;
@@ -379,7 +443,7 @@ class FactureVenteService {
         pw.Expanded(
           flex: 3,
           child: pw.Container(
-            padding: const pw.EdgeInsets.all(10),
+            padding: pw.EdgeInsets.all(g.boite),
             decoration: pw.BoxDecoration(
               color: PdfColors.grey100,
               borderRadius: pw.BorderRadius.circular(4),
@@ -390,13 +454,13 @@ class FactureVenteService {
                 pw.Text(
                   'FACTURÉ À',
                   style: pw.TextStyle(
-                    fontSize: 7.5,
+                    fontSize: g.petit,
                     fontWeight: pw.FontWeight.bold,
                     color: PdfColors.grey700,
                     letterSpacing: 0.6,
                   ),
                 ),
-                pw.SizedBox(height: 4),
+                pw.SizedBox(height: g.a5 ? 2 : 4),
                 pw.Text(
                   aClient
                       ? ((d.clientNom ?? '').trim().isEmpty
@@ -404,19 +468,20 @@ class FactureVenteService {
                           : d.clientNom!.trim())
                       : 'Client comptant',
                   style: pw.TextStyle(
-                      fontSize: 10, fontWeight: pw.FontWeight.bold),
+                      fontSize: g.sousTitre,
+                      fontWeight: pw.FontWeight.bold),
                 ),
                 if ((d.clientTelephone ?? '').trim().isNotEmpty)
                   pw.Text(d.clientTelephone!.trim(),
-                      style: const pw.TextStyle(fontSize: 8.5)),
+                      style: pw.TextStyle(fontSize: g.normal)),
                 if ((d.clientAdresse ?? '').trim().isNotEmpty)
                   pw.Text(d.clientAdresse!.trim(),
-                      style: const pw.TextStyle(fontSize: 8.5)),
+                      style: pw.TextStyle(fontSize: g.normal)),
               ],
             ),
           ),
         ),
-        pw.SizedBox(width: 16),
+        pw.SizedBox(width: g.entreColonnes),
         pw.Expanded(
           flex: 2,
           child: pw.Column(
@@ -425,28 +490,28 @@ class FactureVenteService {
               pw.Text(
                 'MODE DE PAIEMENT',
                 style: pw.TextStyle(
-                  fontSize: 7.5,
+                  fontSize: g.petit,
                   fontWeight: pw.FontWeight.bold,
                   color: PdfColors.grey700,
                   letterSpacing: 0.6,
                 ),
               ),
-              pw.SizedBox(height: 4),
+              pw.SizedBox(height: g.a5 ? 2 : 4),
               pw.Text(
                 d.modePaiement,
-                style:
-                    pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+                style: pw.TextStyle(
+                    fontSize: g.sousTitre, fontWeight: pw.FontWeight.bold),
               ),
               if (d.montantPaye != null)
                 pw.Text(
                   'Payé : ${formatMontant(d.montantPaye!)} ${d.devise}',
-                  style: const pw.TextStyle(fontSize: 8.5),
+                  style: pw.TextStyle(fontSize: g.normal),
                 ),
               if (d.solde > 0.009)
                 pw.Text(
                   'Reste à payer : ${formatMontant(d.solde)} ${d.devise}',
                   style: pw.TextStyle(
-                    fontSize: 8.5,
+                    fontSize: g.normal,
                     fontWeight: pw.FontWeight.bold,
                     color: PdfColors.red800,
                   ),
@@ -462,7 +527,7 @@ class FactureVenteService {
   // TABLEAU DES ARTICLES
   // ---------------------------------------------------------------------------
 
-  pw.Widget _tableau(DonneesFacture d) {
+  pw.Widget _tableau(DonneesFacture d, _Gabarit g) {
     final List<List<String>> lignes = d.lignes.map((LigneFacture l) {
       return <String>[
         l.designation,
@@ -476,21 +541,21 @@ class FactureVenteService {
     return pw.Table(
       columnWidths: <int, pw.TableColumnWidth>{
         0: const pw.FlexColumnWidth(4.2),
-        1: const pw.FixedColumnWidth(46),
-        2: const pw.FixedColumnWidth(54),
-        3: const pw.FixedColumnWidth(74),
-        4: const pw.FixedColumnWidth(82),
+        1: pw.FixedColumnWidth(g.colQte),
+        2: pw.FixedColumnWidth(g.colUnite),
+        3: pw.FixedColumnWidth(g.colPrix),
+        4: pw.FixedColumnWidth(g.colTotal),
       },
       children: <pw.TableRow>[
         // En-tête
         pw.TableRow(
           decoration: pw.BoxDecoration(color: _marine),
           children: <pw.Widget>[
-            _cellule('DÉSIGNATION', gras: true, clair: true),
-            _cellule('QTÉ', gras: true, clair: true, droite: true),
-            _cellule('UNITÉ', gras: true, clair: true),
-            _cellule('P.U.', gras: true, clair: true, droite: true),
-            _cellule('TOTAL', gras: true, clair: true, droite: true),
+            _cellule('DÉSIGNATION', g, gras: true, clair: true),
+            _cellule('QTÉ', g, gras: true, clair: true, droite: true),
+            _cellule('UNITÉ', g, gras: true, clair: true),
+            _cellule('P.U.', g, gras: true, clair: true, droite: true),
+            _cellule('TOTAL', g, gras: true, clair: true, droite: true),
           ],
         ),
         ...lignes.asMap().entries.map((MapEntry<int, List<String>> e) {
@@ -501,12 +566,13 @@ class FactureVenteService {
               color: pair ? PdfColors.grey100 : PdfColors.white,
             ),
             children: <pw.Widget>[
-              _cellule(e.value[0]),
-              _cellule(e.value[1], droite: true),
-              _cellule(e.value[2]),
-              _cellule(e.value[3], droite: true),
+              _cellule(e.value[0], g),
+              _cellule(e.value[1], g, droite: true),
+              _cellule(e.value[2], g),
+              _cellule(e.value[3], g, droite: true),
               _cellule(
                 e.value[4],
+                g,
                 droite: true,
                 gras: true,
                 couleur: offert ? PdfColors.green800 : null,
@@ -522,19 +588,21 @@ class FactureVenteService {
   }
 
   pw.Widget _cellule(
-    String texte, {
+    String texte,
+    _Gabarit g, {
     bool gras = false,
     bool droite = false,
     bool clair = false,
     PdfColor? couleur,
   }) {
     return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      padding: pw.EdgeInsets.symmetric(
+          horizontal: g.celluleH, vertical: g.celluleV),
       child: pw.Text(
         texte,
         textAlign: droite ? pw.TextAlign.right : pw.TextAlign.left,
         style: pw.TextStyle(
-          fontSize: 8.5,
+          fontSize: g.normal,
           fontWeight: gras ? pw.FontWeight.bold : pw.FontWeight.normal,
           color: clair ? PdfColors.white : (couleur ?? PdfColors.black),
         ),
@@ -546,24 +614,24 @@ class FactureVenteService {
   // RÉCAPITULATIF
   // ---------------------------------------------------------------------------
 
-  pw.Widget _recapitulatif(DonneesFacture d) {
+  pw.Widget _recapitulatif(DonneesFacture d, _Gabarit g) {
     final List<pw.Widget> lignes = <pw.Widget>[];
 
     void ajouter(String libelle, String montant,
         {bool gras = false, PdfColor? couleur}) {
       lignes.add(pw.Padding(
-        padding: const pw.EdgeInsets.only(bottom: 3),
+        padding: pw.EdgeInsets.only(bottom: g.a5 ? 2 : 3),
         child: pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: <pw.Widget>[
             pw.Text(libelle,
                 style: pw.TextStyle(
-                  fontSize: gras ? 9.5 : 8.5,
+                  fontSize: gras ? g.total : g.normal,
                   fontWeight: gras ? pw.FontWeight.bold : pw.FontWeight.normal,
                 )),
             pw.Text(montant,
                 style: pw.TextStyle(
-                  fontSize: gras ? 9.5 : 8.5,
+                  fontSize: gras ? g.total : g.normal,
                   fontWeight: gras ? pw.FontWeight.bold : pw.FontWeight.normal,
                   color: couleur,
                 )),
@@ -598,7 +666,7 @@ class FactureVenteService {
         pw.Expanded(
           flex: 2,
           child: pw.Container(
-            padding: const pw.EdgeInsets.all(10),
+            padding: pw.EdgeInsets.all(g.boite),
             decoration: pw.BoxDecoration(
               color: PdfColors.grey100,
               borderRadius: pw.BorderRadius.circular(4),
@@ -614,10 +682,10 @@ class FactureVenteService {
     );
   }
 
-  pw.Widget _blocCadeaux(DonneesFacture d) {
+  pw.Widget _blocCadeaux(DonneesFacture d, _Gabarit g) {
     return pw.Container(
       width: double.infinity,
-      padding: const pw.EdgeInsets.all(8),
+      padding: pw.EdgeInsets.all(g.a5 ? 6 : 8),
       decoration: pw.BoxDecoration(
         borderRadius: pw.BorderRadius.circular(4),
         border: pw.Border.all(color: PdfColors.green400, width: 0.8),
@@ -629,21 +697,22 @@ class FactureVenteService {
           pw.Text(
             'PRODUITS OFFERTS — NON FACTURÉS',
             style: pw.TextStyle(
-              fontSize: 7.5,
+              fontSize: g.petit,
               fontWeight: pw.FontWeight.bold,
               color: PdfColors.green800,
               letterSpacing: 0.5,
             ),
           ),
-          pw.SizedBox(height: 3),
+          pw.SizedBox(height: g.a5 ? 2 : 3),
           ...d.cadeaux.map((String c) => pw.Text(
                 '• $c',
-                style: const pw.TextStyle(fontSize: 8.5),
+                style: pw.TextStyle(fontSize: g.normal),
               )),
           if (d.valeurCadeaux > 0.009)
             pw.Text(
               'Valeur commerciale offerte : ${formatMontant(d.valeurCadeaux)} ${d.devise}',
-              style: const pw.TextStyle(fontSize: 8, color: PdfColors.green800),
+              style: pw.TextStyle(
+                  fontSize: g.a5 ? 6.5 : 8, color: PdfColors.green800),
             ),
         ],
       ),
@@ -654,24 +723,24 @@ class FactureVenteService {
   // PIED DE PAGE
   // ---------------------------------------------------------------------------
 
-  pw.Widget _piedDePage(pw.Context context, DonneesFacture d) {
+  pw.Widget _piedDePage(pw.Context context, DonneesFacture d, _Gabarit g) {
     return pw.Column(
       mainAxisSize: pw.MainAxisSize.min,
       children: <pw.Widget>[
         pw.Container(height: 0.6, color: PdfColors.grey400),
-        pw.SizedBox(height: 5),
+        pw.SizedBox(height: g.a5 ? 3 : 5),
         pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: <pw.Widget>[
             pw.Text(
               d.etablissement.nomAffiche,
               style:
-                  const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700),
+                  pw.TextStyle(fontSize: g.petit, color: PdfColors.grey700),
             ),
             pw.Text(
               'Page ${context.pageNumber} / ${context.pagesCount}',
               style:
-                  const pw.TextStyle(fontSize: 7.5, color: PdfColors.grey700),
+                  pw.TextStyle(fontSize: g.petit, color: PdfColors.grey700),
             ),
           ],
         ),
@@ -680,7 +749,7 @@ class FactureVenteService {
           child: pw.Text(
             'Solution fournie par Biashara Group',
             style: pw.TextStyle(
-              fontSize: 7.5,
+              fontSize: g.petit,
               fontStyle: pw.FontStyle.italic,
               color: PdfColors.grey600,
             ),
@@ -760,11 +829,16 @@ class FactureVenteService {
   }
 
   /// 🖨️ Impression directe (dialogue du système).
-  Future<bool> imprimer(DonneesFacture d) async {
+  ///
+  /// [format] : A4 (par défaut) ou A5 (demi-page).
+  Future<bool> imprimer(
+    DonneesFacture d, {
+    FormatFacture format = FormatFacture.a4,
+  }) async {
     try {
-      final Uint8List octets = await construire(d);
+      final Uint8List octets = await construire(d, format: format);
       await Printing.layoutPdf(
-        onLayout: (PdfPageFormat format) async => octets,
+        onLayout: (PdfPageFormat page) async => octets,
         name: d.nomFichier,
       );
       return true;

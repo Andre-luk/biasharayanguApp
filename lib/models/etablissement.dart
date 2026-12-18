@@ -15,6 +15,7 @@ class Etablissement {
     this.espaceId,
     this.nom = '',
     this.adresse,
+    this.adresseLigne,
     this.quartier,
     this.avenue,
     this.numero,
@@ -29,10 +30,21 @@ class Etablissement {
     this.devise = 'CDF',
   });
 
+  /// Pays affiché après la ville sur les documents (« Lubumbashi-R.D.Congo »).
+  static const String pays = 'R.D.Congo';
+
   final String? ownerId;
   final String? espaceId;
   final String nom;
+
+  /// Complément d'adresse SAISI PAR LE COMMERÇANT (texte libre, pour le
+  /// formulaire). Ne PAS y recomposer le n°, l'avenue… : c'est ce qui
+  /// produisait les adresses en double sur la facture.
   final String? adresse;
+
+  /// Ligne « rue » composée par le serveur (`etablissement_fiche`), sans
+  /// numéro en double : « 57, Av. MWEPU, Bâtiment MULONGO ».
+  final String? adresseLigne;
   final String? quartier;
   final String? avenue;
   final String? numero;
@@ -55,16 +67,81 @@ class Etablissement {
   String get nomAffiche => nom.trim().isEmpty ? 'Établissement' : nom.trim();
 
   /// Adresse sur deux lignes maximum : rue, puis ville.
+  ///
+  /// La rue vient de [adresseLigne] (composée proprement par le serveur) et,
+  /// à défaut, du texte libre [adresse]. Les morceaux répétés sont retirés —
+  /// « 57, Mwepu, 57, Mwepu… » ne s'affiche jamais.
   List<String> get lignesAdresse {
     final List<String> lignes = <String>[];
-    final String? rue = adresse;
-    if (rue != null && rue.trim().isNotEmpty) lignes.add(rue.trim());
-    if (ville != null && ville!.trim().isNotEmpty) {
-      lignes.add(ville!.trim());
-    } else if (quartier != null && quartier!.trim().isNotEmpty) {
-      lignes.add(quartier!.trim());
+
+    final String rue = _sansDoublons((adresseLigne ?? adresse ?? '').trim());
+    if (rue.isNotEmpty) lignes.add(rue);
+
+    final String cite = (ville ?? '').trim();
+    if (cite.isNotEmpty && !rue.toLowerCase().contains(cite.toLowerCase())) {
+      lignes.add(cite.toLowerCase().contains('congo')
+          ? cite
+          : '$cite-$pays');
+    } else if (cite.isEmpty) {
+      final String quartierTexte = (quartier ?? '').trim();
+      if (quartierTexte.isNotEmpty &&
+          !rue.toLowerCase().contains(quartierTexte.toLowerCase())) {
+        lignes.add(quartierTexte);
+      }
     }
     return lignes;
+  }
+
+  /// Numéros de téléphone, séparés par `,`, `/`, `;` ou `|`.
+  ///
+  /// « 243978461459, 243992321607 » → `['+243 978461459', '+243 992321607']`.
+  List<String> get telephones {
+    final String brut = (telephone ?? '').trim();
+    if (brut.isEmpty) return const <String>[];
+    final List<String> liste = <String>[];
+    for (final String morceau
+        in brut.split(RegExp(r'[,;/|]|\bet\b', caseSensitive: false))) {
+      final String numero = _formaterTelephone(morceau);
+      if (numero.isNotEmpty && !liste.contains(numero)) liste.add(numero);
+    }
+    return liste;
+  }
+
+  /// Ligne prête à imprimer : « Tél : +243 978461459 / +243 992321607 ».
+  String? get ligneTelephone {
+    final List<String> liste = telephones;
+    if (liste.isEmpty) return null;
+    return 'Tél : ${liste.join(' / ')}';
+  }
+
+  /// Retire les morceaux d'adresse répétés (comparaison sans casse).
+  static String _sansDoublons(String texte) {
+    if (texte.isEmpty) return '';
+    final List<String> morceaux = <String>[];
+    final Set<String> vus = <String>{};
+    for (final String brut in texte.split(',')) {
+      final String morceau = brut.trim();
+      if (morceau.isEmpty) continue;
+      if (vus.add(morceau.toLowerCase())) morceaux.add(morceau);
+    }
+    return morceaux.join(', ');
+  }
+
+  /// « 243978461459 » → « +243 978461459 » ; un numéro déjà préfixé `+`
+  /// est laissé tel quel (espaces compris).
+  static String _formaterTelephone(String brut) {
+    final String propre = brut.trim();
+    if (propre.isEmpty) return '';
+    if (propre.startsWith('+')) return propre;
+    final String chiffres = propre.replaceAll(RegExp(r'[^0-9]'), '');
+    if (chiffres.isEmpty) return '';
+    if (chiffres.startsWith('243')) {
+      return '+243 ${chiffres.substring(3)}';
+    }
+    if (chiffres.startsWith('0') && chiffres.length >= 10) {
+      return '+243 ${chiffres.substring(1)}';
+    }
+    return propre;
   }
 
   bool get aMentionsLegales =>
@@ -77,6 +154,7 @@ class Etablissement {
       espaceId: parseStringOrNull(map['espace_id']),
       nom: parseString(map['nom']),
       adresse: parseStringOrNull(map['adresse']),
+      adresseLigne: parseStringOrNull(map['adresse_ligne']),
       quartier: parseStringOrNull(map['quartier']),
       avenue: parseStringOrNull(map['avenue']),
       numero: parseStringOrNull(map['numero']),
@@ -95,6 +173,7 @@ class Etablissement {
   Etablissement copyWith({
     String? nom,
     String? adresse,
+    String? adresseLigne,
     String? quartier,
     String? avenue,
     String? numero,
@@ -110,6 +189,7 @@ class Etablissement {
       espaceId: espaceId,
       nom: nom ?? this.nom,
       adresse: adresse ?? this.adresse,
+      adresseLigne: adresseLigne ?? this.adresseLigne,
       quartier: quartier ?? this.quartier,
       avenue: avenue ?? this.avenue,
       numero: numero ?? this.numero,

@@ -149,8 +149,10 @@ class _IdentiteEtablissementPageState
 
                 _champ(_nom, 'Nom commercial *', icone: Icons.storefront_rounded),
                 const SizedBox(height: 12),
-                _champ(_adresse, 'Adresse (rue)',
-                    icone: Icons.location_on_outlined),
+                _champ(_adresse, 'Complément d\'adresse (facultatif)',
+                    icone: Icons.location_on_outlined,
+                    aide: 'Laissez vide si N°, Avenue et Point de repère sont '
+                        'remplis : ils composent l\'adresse de la facture.'),
                 const SizedBox(height: 12),
                 Row(
                   children: <Widget>[
@@ -168,12 +170,14 @@ class _IdentiteEtablissementPageState
                   ],
                 ),
                 const SizedBox(height: 12),
-                _champ(_telephone, 'Téléphone',
+                _champ(_telephone, 'Téléphone(s)',
                     icone: Icons.phone_outlined,
                     clavier: TextInputType.phone,
+                    aide: 'Plusieurs numéros possibles, séparés par une '
+                        'virgule : 243978461459, 243992321607',
                     format: <TextInputFormatter>[
                       FilteringTextInputFormatter.allow(
-                          RegExp(r'[0-9+ ()-]')),
+                          RegExp(r'[0-9+ ()/.,;-]')),
                     ]),
                 const SizedBox(height: 12),
                 _champ(_email, 'E-mail',
@@ -243,6 +247,7 @@ class _IdentiteEtablissementPageState
     IconData? icone,
     TextInputType? clavier,
     List<TextInputFormatter>? format,
+    String? aide,
     bool majuscules = false,
   }) {
     return TextField(
@@ -253,6 +258,8 @@ class _IdentiteEtablissementPageState
           majuscules ? TextCapitalization.characters : TextCapitalization.sentences,
       decoration: InputDecoration(
         labelText: label,
+        helperText: aide,
+        helperMaxLines: 2,
         prefixIcon: icone == null ? null : Icon(icone, size: 19),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         isDense: true,

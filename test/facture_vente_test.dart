@@ -29,7 +29,7 @@ void main() {
       expect(avecMentions.aMentionsLegales, isTrue);
     });
 
-    test('adresse reconstituée : rue puis ville', () {
+    test('adresse reconstituée : rue puis ville-pays', () {
       const Etablissement e = Etablissement(
         nom: 'Boutique',
         adresse: '12, avenue Lumumba, Gombe',
@@ -37,8 +37,62 @@ void main() {
       );
       expect(e.lignesAdresse, <String>[
         '12, avenue Lumumba, Gombe',
-        'Kinshasa',
+        'Kinshasa-R.D.Congo',
       ]);
+    });
+
+    test('l’adresse du serveur prime sur le texte libre', () {
+      const Etablissement e = Etablissement(
+        nom: 'Portes Ouvertes',
+        adresse: '57, Mwepu, 57, Mwepu, N°57, Avenue Mwepu',
+        adresseLigne: '57, Av. Mwepu, bâtiment mulongo',
+        quartier: 'makomeno',
+        ville: 'Lubumbashi',
+      );
+      expect(e.lignesAdresse, <String>[
+        '57, Av. Mwepu, bâtiment mulongo',
+        'Lubumbashi-R.D.Congo',
+      ]);
+    });
+
+    test('les morceaux d’adresse répétés sont retirés', () {
+      const Etablissement e = Etablissement(
+        nom: 'Boutique',
+        adresse: '57, Mwepu, 57, mwepu, Makomeno',
+      );
+      expect(e.lignesAdresse, <String>['57, Mwepu, Makomeno']);
+    });
+
+    test('la ville déjà citée n’est pas répétée', () {
+      const Etablissement e = Etablissement(
+        nom: 'Boutique',
+        adresseLigne: '57, Av. Mwepu, Lubumbashi',
+        ville: 'Lubumbashi',
+      );
+      expect(e.lignesAdresse, <String>['57, Av. Mwepu, Lubumbashi']);
+    });
+
+    test('plusieurs numéros de téléphone sur une seule ligne', () {
+      const Etablissement e = Etablissement(
+        nom: 'Portes Ouvertes',
+        telephone: '+243 978461459, 243992321607',
+      );
+      expect(e.telephones, <String>['+243 978461459', '+243 992321607']);
+      expect(e.ligneTelephone, 'Tél : +243 978461459 / +243 992321607');
+    });
+
+    test('un numéro en double n’est affiché qu’une fois', () {
+      const Etablissement e = Etablissement(
+        nom: 'Boutique',
+        telephone: '243978461459, +243 978461459',
+      );
+      expect(e.telephones, <String>['+243 978461459']);
+    });
+
+    test('sans téléphone : aucune ligne « Tél »', () {
+      const Etablissement e = Etablissement(nom: 'Boutique');
+      expect(e.telephones, isEmpty);
+      expect(e.ligneTelephone, isNull);
     });
 
     test('sans adresse : aucune ligne fabriquée', () {
@@ -49,6 +103,15 @@ void main() {
     test('un nom vide reste lisible sur la facture', () {
       const Etablissement e = Etablissement(nom: '   ');
       expect(e.nomAffiche, 'Établissement');
+    });
+  });
+
+  group('Format de papier', () {
+    test('deux formats proposés : A4 et A5', () {
+      expect(FormatFacture.values.length, 2);
+      expect(FormatFacture.a4.libelle, 'A4');
+      expect(FormatFacture.a5.libelle, 'A5');
+      expect(FormatFacture.a5.description, contains('14,8'));
     });
   });
 
