@@ -32,6 +32,7 @@ en A4, quel que soit le papier chargé dans l'imprimante.
 | `alter table espaces add column if not exists telephone` | la colonne utilisée par l'identité (et la facture) existait dans les fonctions mais n'était créée nulle part |
 | nettoyage `espaces.adresse` | une adresse libre qui répète déjà le n° ET l'avenue est remise à `null` (l'adresse imprimée est recomposée proprement) |
 | `etablissement_fiche` v2 | renvoie **deux** champs : `adresse` (texte libre du commerçant, pour le formulaire) et `adresse_ligne` (ligne propre prête à imprimer) |
+| sélection de l'espace | `espaces` n'a **pas** de colonne `owner_id` (module 15 : l'espace par défaut porte l'UUID du patron + `utilisateurs.espace_actif_id`) — les deux fonctions filtrent désormais par espace actif / UUID du patron / entreprise |
 | `etablissement_identite_enregistrer` v2 | le téléphone saisi est aussi recopié dans `telephone_public` |
 | coordonnées Portes Ouvertes | `+243 978461459, +243 992321607` et `porteouverte@gmail.com` (modifiables dans l'application) |
 
@@ -87,3 +88,8 @@ Résultat pour Portes Ouvertes : `57, Av. Mwepu, bâtiment mulongo`.
 * `flutter test` : suite complète au vert (dont 26 tests de facture, avec
   adresse dédoublonnée, téléphones multiples et formats A4/A5).
 * Migration 0191 : 13/13 instructions valides (parseur SQL + PL/pgSQL).
+* Migration 0191 **exécutée pour de vrai** sur un PostgreSQL local avec le jeu
+  de données réel de Portes Ouvertes : `adresse_ligne` = `57, Av. Mwepu,
+  bâtiment mulongo`, `adresse` remise à `null`, téléphones et e-mail mis à
+  jour, `etablissement_identite_enregistrer` fonctionnel, réexécution
+  idempotente.

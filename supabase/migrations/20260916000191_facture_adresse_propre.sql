@@ -115,12 +115,19 @@ begin
 
   select * into v_user_row from public.utilisateurs where id = v_owner;
 
-  -- L'espace actif du propriétaire, sinon le premier de son compte.
+  -- L'espace actif du propriétaire, sinon son espace par défaut (l'UUID du
+  -- patron), sinon le premier espace de son entreprise.
+  -- ⚠️ `espaces` n'a PAS de colonne `owner_id` (c'est le module 15 qui définit
+  --    le rattachement : `espaces.id = UUID du patron` + `utilisateurs
+  --    .espace_actif_id`).
   select * into v_espace
-    from public.espaces
-   where owner_id = v_owner
-   order by (id = (select espace_actif_id from public.utilisateurs where id = v_owner)) desc,
-            created_at asc nulls last
+    from public.espaces e
+   where e.id = (select u.espace_actif_id from public.utilisateurs u where u.id = v_owner)
+      or e.id = v_owner
+      or e.entreprise_id = (select u.entreprise_id from public.utilisateurs u where u.id = v_owner)
+   order by (e.id = (select u.espace_actif_id from public.utilisateurs u where u.id = v_owner)) desc nulls last,
+            (e.id = v_owner) desc,
+            e.created_at asc nulls last
    limit 1;
 
   v_esp := to_jsonb(v_espace);
@@ -265,10 +272,13 @@ begin
   end if;
 
   select id into v_espace
-    from public.espaces
-   where owner_id = v_owner
-   order by (id = (select espace_actif_id from public.utilisateurs where id = v_owner)) desc,
-            created_at asc nulls last
+    from public.espaces e
+   where e.id = (select u.espace_actif_id from public.utilisateurs u where u.id = v_owner)
+      or e.id = v_owner
+      or e.entreprise_id = (select u.entreprise_id from public.utilisateurs u where u.id = v_owner)
+   order by (e.id = (select u.espace_actif_id from public.utilisateurs u where u.id = v_owner)) desc nulls last,
+            (e.id = v_owner) desc,
+            e.created_at asc nulls last
    limit 1;
 
   if v_espace is null then
@@ -321,14 +331,17 @@ grant execute on function public.etablissement_identite_enregistrer(
 --  5. COORDONNÉES DE « PORTES OUVERTES » (déjà demandées par le propriétaire)
 -- ============================================================================
 --  Deux numéros et l'adresse e-mail à imprimer sur la facture. Modifiables
---  à tout moment dans Paramètres → Identité de l'établissement.
+--  à tout moment dans Paramètres → Identité de l'établissement — ce bloc ne
+--  s'applique donc QUE si le téléphone n'est pas encore renseigné :
+--  réexécuter le script n'écrase jamais une saisie faite dans l'application.
 update public.espaces
-   set telephone    = '+243 978461459, +243 992321607',
+   set telephone        = '+243 978461459, +243 992321607',
        telephone_public = '+243 978461459, +243 992321607',
-       email_public = 'porteouverte@gmail.com',
-       updated_at   = now()
- where owner_id = '6184f52a-3c35-410e-8e7c-14a951eb491d'
-   and nom ilike '%portes ouvertes%';
+       email_public     = 'porteouverte@gmail.com',
+       updated_at       = now()
+ where id = '6184f52a-3c35-410e-8e7c-14a951eb491d'
+   and nom ilike '%portes ouvertes%'
+   and nullif(btrim(coalesce(telephone, '')), '') is null;
 
 
 -- ============================================================================
