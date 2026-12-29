@@ -1,0 +1,226 @@
+# ============================================================================
+#  AAB POUR GOOGLE PLAY — compilation sur GitHub (JAMAIS sur la machine locale)
+#
+#  POURQUOI CE WORKFLOW
+#    Google Play n'accepte QUE des « Android App Bundles » (.aab) signés.
+#    On ne compile pas sur le poste de développement : GitHub compile, signe
+#    avec le keystore d'upload, puis dépose le fichier sur la release GitHub.
+#    Il ne reste plus qu'à télécharger le .aab et à l'importer dans la
+#    console Play (Test interne → Créer une release → Importer un app bundle).
+#
+#  COMMENT LANCER
+#    1. manuel — GitHub → onglet « Actions » → « AAB Google Play (test
+#       interne) » → bouton « Run workflow » (laisser le tag vide donne un
+#       nom de release automatique : « biashara-build-<numéro> »).
+#    2. automatique — pousser un tag de version :
+#         git tag v3.12.1
+#         git push origin v3.12.1
+#       (le tag est partagé avec build-release.yml : le .aab est ajouté à la
+#        même page de release que l'APK et les paquets Linux/Windows)
+#
+#  OÙ RÉCUPÉRER LE FICHIER
+#    • github.com/Andre-luk/biasharayanguApp/releases → dernière release :
+#        biashara-yangu.aab   (à importer dans Google Play Console)
+#
+#  SIGNATURE — OBLIGATOIRE, SANS REPLI SUR LA CLÉ DEBUG
+#    Contrairement à l'APK, un AAB signé avec la clé debug est REFUSÉ par
+#    Google Play. Le job s'arrête donc net si les secrets manquent.
+#    Secrets à créer (Settings → Secrets and variables → Actions) :
+#      ANDROID_KEYSTORE_BASE64  → base64 -w0 android/keystore-biashara-upload.jks
+#      ANDROID_STORE_PASSWORD   → storePassword de android/key.properties
+#      ANDROID_KEY_PASSWORD     → keyPassword de android/key.properties
+#      ANDROID_KEY_ALIAS        → keyAlias de android/key.properties (ex. « biashara »)
+#    ⚠️ Ce sont les MÊMES secrets que build-release.yml (APK) : s'ils sont
+#       déjà configurés, il n'y a rien à refaire.
+#
+#  RAPPEL VERSION
+#    versionCode = le « +N » de pubspec.yaml (ex. version: 3.12.1+68 → 68).
+#    Il DOIT augmenter à chaque nouvel envoi sur Play, sinon celui-ci est
+#    refusé (« un app bundle avec le code de version 68 existe déjà »).
+# ============================================================================
+
+name: AAB Google Play (test interne)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag de la release GitHub (ex. v3.12.1) — laisser vide pour un build de test'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  # ==========================================================================
+  #  ÉTAPE 1 — PORTE DE QUALITÉ : analyse + tous les tests.
+  #  Si c'est rouge, rien n'est publié.
+  # ==========================================================================
+  qualite:
+    name: Analyse & tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.4'
+          cache: true
+
+      - name: Récupérer les dépendances
+        run: flutter pub get
+
+      - name: Analyse statique
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Tests
+        run: flutter test
+
+  # ==========================================================================
+  #  ÉTAPE 2 — AAB SIGNÉ AVEC LE KEYSTORE D'UPLOAD.
+  # ==========================================================================
+  aab:
+    name: AAB Google Play
+    needs: qualite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      # 💾 Le disque des runners GitHub est plein à craquer : sans ce nettoyage
+      # la compilation Android s'arrête sur « No space left on device ».
+      - name: Libérer de l'espace disque
+        run: |
+          echo "── Disque avant ──"
+          df -h / | tail -1
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby \
+            /usr/local/share/boost \
+            /usr/share/swift \
+            /opt/az \
+            /usr/share/miniconda \
+            /usr/local/share/powershell \
+            /usr/local/lib/android/sdk/system-images \
+            /usr/local/lib/android/sdk/emulator \
+            /usr/local/rustup \
+            /usr/local/cargo/registry \
+            || true
+          docker image prune -af || true
+          sudo apt-get clean || true
+          echo "── Disque après ──"
+          df -h / | tail -1
+
+      - name: Installer Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Installer Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.4'
+          cache: true
+
+      - name: Récupérer les dépendances
+        run: flutter pub get
+
+      # 🔐 SIGNATURE — ICI, PAS DE REPLI DEBUG : un AAB non signé avec la clé
+      # d'upload est refusé par Google Play.
+      - name: Restaurer le keystore de release (obligatoire)
+        shell: bash
+        env:
+          B64_PRINCIPAL: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          B64_ALT: ${{ secrets.ANDROID_KEYSTOR_BIASHARA_YANGU }}
+          STORE_PWD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PWD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          B64="$B64_PRINCIPAL"
+          if [ -z "$B64" ]; then B64="$B64_ALT"; fi
+
+          if [ -z "$B64" ]; then
+            echo "❌ PUBLICATION REFUSÉE : aucun keystore de release trouvé."
+            echo "   Créez ANDROID_KEYSTORE_BASE64 (base64 -w0 du .jks),"
+            echo "   ANDROID_STORE_PASSWORD, ANDROID_KEY_PASSWORD, ANDROID_KEY_ALIAS"
+            echo "   puis relancez ce workflow."
+            exit 1
+          fi
+
+          printf '%s' "$B64" | base64 -d > android/upload-keystore.jks
+          TAILLE=$(wc -c < android/upload-keystore.jks)
+          if [ "$TAILLE" -lt 500 ]; then
+            echo "❌ Le secret keystore ($TAILLE octets décodés) ne contient pas un .jks en base64."
+            echo "   Attendu : ANDROID_KEYSTORE_BASE64 = sortie de « base64 -w0 biashara-upload.jks »."
+            exit 1
+          fi
+
+          if [ -z "$STORE_PWD" ] || [ -z "$KEY_PWD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "❌ Keystore présent mais secrets incomplets (STORE_PASSWORD / KEY_PASSWORD / KEY_ALIAS)."
+            exit 1
+          fi
+
+          # storeFile est relatif au module « android/app » → ../upload-keystore.jks
+          # pointe sur android/upload-keystore.jks, exactement comme build-release.yml.
+          cat > android/key.properties <<EOF
+          storePassword=$STORE_PWD
+          keyPassword=$KEY_PWD
+          keyAlias=$KEY_ALIAS
+          storeFile=../upload-keystore.jks
+          EOF
+          echo "✅ Keystore d'upload installé ($TAILLE octets) — l'AAB sera signé officiellement."
+
+      - name: Afficher la version publiée
+        run: |
+          LINE=$(grep -E '^version:' pubspec.yaml | head -1)
+          echo "pubspec.yaml → $LINE"
+          echo "versionName = $(echo "$LINE" | sed -E 's/.*: *([^+]+).*/\1/')  |  versionCode = $(echo "$LINE" | sed -E 's/.*\+([0-9]+).*/\1/')"
+          echo "⚠️ Le versionCode doit être STRICTEMENT supérieur au dernier envoi sur Play."
+
+      - name: Compiler l'Android App Bundle
+        run: flutter build appbundle --release
+
+      - name: Vérifier l'AAB produit
+        run: |
+          AAB=build/app/outputs/bundle/release/app-release.aab
+          test -f "$AAB" || { echo "::error::Aucun AAB produit"; exit 1; }
+          ls -lh "$AAB"
+          cp "$AAB" biashara-yangu.aab
+          echo "SHA-256 : $(sha256sum biashara-yangu.aab | awk '{print $1}')"
+
+      - name: Déterminer le tag de publication
+        id: tag
+        shell: bash
+        run: |
+          T="${{ github.event.inputs.tag }}"
+          if [ -z "$T" ]; then T="${GITHUB_REF_NAME}"; fi
+          if [ -z "$T" ] || [ "$T" = "main" ]; then T="biashara-build-${{ github.run_number }}"; fi
+          echo "tag=$T" >> "$GITHUB_OUTPUT"
+
+      # 🚀 Dépôt DIRECT sur la release (pas d'artefact : le quota d'artefacts du
+      # compte est saturé). Le fichier reste attaché définitivement.
+      - name: Publier l'AAB sur la release GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: Biashara Yangu ${{ steps.tag.outputs.tag }}
+          generate_release_notes: true
+          files: biashara-yangu.aab
+          fail_on_unmatched_files: true
+
+      - name: Rappel
+        run: |
+          echo "✅ AAB disponible dans l'onglet Releases : biashara-yangu.aab"
+          echo "   → Google Play Console → Tests internes → Créer une release → Importer."
