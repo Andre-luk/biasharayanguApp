@@ -45,12 +45,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag de la release GitHub (ex. v3.12.1) — laisser vide pour un build de test'
+        description: 'Tag de la release GitHub (ex. v3.12.1) — vide = release de la version courante'
         required: false
         default: ''
   push:
     tags:
       - 'v*'
+    branches:
+      - main
+    # 🔁 Seules les modifications de CE fichier déclenchent un build : éditer le
+    # workflow relance donc la fabrication de l'AAB, sans bruit sur le reste.
+    paths:
+      - '.github/workflows/build-aab-play.yml'
 
 permissions:
   contents: write
@@ -205,9 +211,17 @@ jobs:
         shell: bash
         run: |
           T="${{ github.event.inputs.tag }}"
-          if [ -z "$T" ]; then T="${GITHUB_REF_NAME}"; fi
-          if [ -z "$T" ] || [ "$T" = "main" ]; then T="biashara-build-${{ github.run_number }}"; fi
+          # Push sur un tag → le tag lui-même.
+          if [ -z "$T" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then T="${GITHUB_REF_NAME}"; fi
+          # Sinon (push sur main / lancement manuel sans tag) → release de la
+          # version inscrite dans pubspec.yaml (ex. 3.12.1 → v3.12.1), donc
+          # l'AAB rejoint la MÊME release que l'APK, sans créer de doublon.
+          if [ -z "$T" ]; then
+            V=$(grep -E '^version:' pubspec.yaml | head -1 | sed -E 's/.*: *([^+]+).*/\1/')
+            T="v$V"
+          fi
           echo "tag=$T" >> "$GITHUB_OUTPUT"
+          echo "Release cible : $T"
 
       # 🚀 Dépôt DIRECT sur la release (pas d'artefact : le quota d'artefacts du
       # compte est saturé). Le fichier reste attaché définitivement.
